@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nested Derivation</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #000;
+            color: #ccc;
+            overflow: hidden;
+        }
+
+        #canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: grab;
+        }
+
+        #canvas:active {
+            cursor: grabbing;
+        }
+
+        .hud {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid #222;
+            padding: 16px 20px;
+            font-size: 10px;
+            letter-spacing: 0.1em;
+            color: #666;
+            z-index: 100;
+            max-width: 300px;
+            line-height: 1.6;
+        }
+
+        .hud-title {
+            color: #999;
+            margin-bottom: 12px;
+            font-size: 11px;
+        }
+
+        .hud-legend {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .legend-dot {
+            width: 8px;
+            height: 8px;
+            flex-shrink: 0;
+        }
+
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 100;
+        }
+
+        .btn {
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid #333;
+            color: #999;
+            padding: 10px 16px;
+            font-size: 10px;
+            letter-spacing: 0.1em;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background: rgba(0, 0, 0, 0.95);
+            border-color: #666;
+            color: #ccc;
+        }
+
+        .btn.active {
+            border-color: #fff;
+            color: #fff;
+        }
+
+        .detail-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 360px;
+            max-height: calc(100vh - 40px);
+            background: rgba(0, 0, 0, 0.95);
+            border: 1px solid #333;
+            padding: 24px;
+            overflow-y: auto;
+            transform: translateX(400px);
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 99;
+            font-size: 11px;
+            line-height: 1.7;
+        }
+
+        .detail-panel.visible {
+            transform: translateX(0);
+        }
+
+        .detail-id {
+            font-size: 9px;
+            color: #444;
+            margin-bottom: 12px;
+            letter-spacing: 0.15em;
+        }
+
+        .detail-type {
+            display: inline-block;
+            padding: 4px 8px;
+            background: #0a0a0a;
+            border: 1px solid #222;
+            margin-bottom: 16px;
+            font-size: 9px;
+            letter-spacing: 0.1em;
+        }
+
+        .detail-content {
+            color: #999;
+            margin-bottom: 20px;
+        }
+
+        .detail-connections {
+            border-top: 1px solid #222;
+            padding-top: 16px;
+            margin-top: 16px;
+        }
+
+        .detail-connections-title {
+            font-size: 9px;
+            color: #666;
+            margin-bottom: 12px;
+            letter-spacing: 0.1em;
+        }
+
+        .connection-item {
+            padding: 8px;
+            background: #0a0a0a;
+            border-left: 2px solid #333;
+            margin-bottom: 8px;
+            font-size: 10px;
+            color: #777;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .connection-item:hover {
+            background: #1a1a1a;
+            border-left-color: #666;
+            color: #999;
+            padding-left: 12px;
+        }
+
+        .close-detail {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: none;
+            border: none;
+            color: #666;
+            font-size: 16px;
+            cursor: pointer;
+            padding: 4px 8px;
+        }
+
+        .close-detail:hover {
+            color: #999;
+        }
+
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #000;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #222;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #333;
+        }
+
+        .stats {
+            margin-top: 16px;
+            padding-top: 12px;
+            border-top: 1px solid #1a1a1a;
+            font-size: 9px;
+            color: #444;
+        }
+
+        .stat-line {
+            margin-bottom: 4px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div class="hud">
+        <div class="hud-title">NESTED DERIVATION</div>
+        <div>Force-directed ekphrastic network mapping essay → poem → prompt → image chains</div>
+        
+        <div class="hud-legend">
+            <div class="legend-item">
+                <div class="legend-dot" style="background: #ff4444;"></div>
+                <div>ESSAY</div>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background: #44ff44;"></div>
+                <div>POEM LINE</div>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background: #4444ff;"></div>
+                <div>PROMPT</div>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background: #ffff44;"></div>
+                <div>IMAGE</div>
+            </div>
+        </div>
+
+        <div class="stats">
+            <div class="stat-line">NODES: <span id="node-count">0</span></div>
+            <div class="stat-line">EDGES: <span id="edge-count">0</span></div>
+            <div class="stat-line">TEMPERATURE: <span id="temp">1.00</span></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn active" id="reset-btn">RESET VIEW</button>
+        <button class="btn active" id="physics-btn">PHYSICS: ON</button>
+        <button class="btn active" id="labels-btn">LABELS: ON</button>
+    </div>
+
+    <div class="detail-panel" id="detail-panel">
+        <button class="close-detail" id="close-detail">×</button>
+        <div id="detail-content"></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+        
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+
+        const corpus = {
+            essay: [
+                { id: 'E21', text: 'The earliest examples of ekphrastic poetry are not, it seems, principally focused on painting, but on utilitarian objects that happen to have ornamental or symbolic visual representations attached to them.' },
+                { id: 'E22', text: 'I\'d like to begin, however, not at the origin, but with a very late and pure example of ekphrastic poetry, Wallace Stevens\'s "Anecdote of a Jar."' },
+                { id: 'E23', text: 'Stevens\'s poem provides an allegory and a critique of its own generic identity and might almost be seen as a parody of the classical ekphrastic object.' },
+                { id: 'E24', text: 'And yet the emphasis on the shape, appearance, and what can only be described as the "activity" of the jar make it clear that this is no "mere" object, but a highly charged form and a representational form at that.' },
+                { id: 'E26', text: 'As the metaphors of barrenness and fertility suggest, there is just a hint of the feminine in Stevens\'s jar, and the treatment of the ekphrastic image as a female other is a commonplace in the genre.' }
+            ],
+            poem: [
+                { id: 'L01', num: 1, text: 'I placed a jar in Tennessee,' },
+                { id: 'L02', num: 2, text: 'And round it was, upon a hill.' },
+                { id: 'L03', num: 3, text: 'It made the slovenly wilderness' },
+                { id: 'L04', num: 4, text: 'Surround that hill.' },
+                { id: 'L05', num: 5, text: 'The wilderness rose up to it,' },
+                { id: 'L06', num: 6, text: 'And sprawled around, no longer wild.' },
+                { id: 'L07', num: 7, text: 'The jar was round upon the ground' },
+                { id: 'L08', num: 8, text: 'And tall and of a port in air.' },
+                { id: 'L09', num: 9, text: 'It did not give of bird or bush,' },
+                { id: 'L10', num: 10, text: 'Like nothing else in Tennessee.' }
+            ]
+        };
+
+        function generatePrompts(lineId) {
+            const prompts = [
+                { key: 'A', q: 'syntactic ambiguity', a: 'Round it was: is the jar round, or does "round it" mean around it? The syntax mirrors the jar\'s circular form.' },
+                { key: 'B', q: 'human agency vanishing', a: 'I placed: the human agent appears only once, then vanishes. Placing is an act of ordering, imposing design on landscape.' },
+                { key: 'C', q: 'moral judgment', a: 'Slovenly: implies moral failure, ethical disorder. Nature is messy, undisciplined, needs correction.' },
+                { key: 'D', q: 'transformation as violence', a: 'No longer wild: domestication complete. But the negative formulation hints at loss.' }
+            ];
+            return prompts.map(p => ({ id: `P${lineId}${p.key}`, origin: lineId, question: p.q, answer: p.a }));
+        }
+
+        function generateImages(promptId) {
+            return [
+                { id: `I${promptId}1`, origin: promptId, prompt: 'gray stoneware jar on Tennessee hilltop, stark afternoon light, wilderness valley below' },
+                { id: `I${promptId}2`, origin: promptId, prompt: 'abstract geometric circles dominating organic landscape, order versus chaos' },
+                { id: `I${promptId}3`, origin: promptId, prompt: 'cylindrical ceramic form as monument, menacing presence in landscape' },
+                { id: `I${promptId}4`, origin: promptId, prompt: 'vessel with dual geometry: round base tall vertical body, hermaphroditic form' }
+            ];
+        }
+
+        const nodes = [];
+        const edges = [];
+        const nodeMap = new Map();
+
+        function addNode(id, type, data) {
+            const colors = { essay: '#ff4444', poem: '#44ff44', prompt: '#4444ff', image: '#ffff44' };
+            const sizes = { essay: 12, poem: 8, prompt: 6, image: 5 };
+            const node = {
+                id, type, data,
+                color: colors[type],
+                size: sizes[type],
+                x: Math.random() * width,
+                y: Math.random() * height,
+                vx: 0, vy: 0, fx: null, fy: null
+            };
+            nodes.push(node);
+            nodeMap.set(id, node);
+            return node;
+        }
+
+        function addEdge(source, target) {
+            edges.push({ source, target });
+        }
+
+        corpus.essay.forEach(essay => {
+            addNode(essay.id, 'essay', essay);
+            corpus.poem.forEach(line => {
+                if (!nodeMap.has(line.id)) {
+                    addNode(line.id, 'poem', line);
+                    addEdge(essay.id, line.id);
+                }
+                generatePrompts(line.id).forEach(prompt => {
+                    addNode(prompt.id, 'prompt', prompt);
+                    addEdge(line.id, prompt.id);
+                    generateImages(prompt.id).forEach(image => {
+                        addNode(image.id, 'image', image);
+                        addEdge(prompt.id, image.id);
+                    });
+                });
+            });
+        });
+
+        const config = { repulsion: 3000, attraction: 0.01, damping: 0.95, centerForce: 0.001, linkDistance: 100 };
+        let physicsPaused = false, showLabels = true, temperature = 1.0;
+
+        function applyForces() {
+            if (physicsPaused) return;
+            for (let i = 0; i < nodes.length; i++) {
+                for (let j = i + 1; j < nodes.length; j++) {
+                    const a = nodes[i], b = nodes[j];
+                    const dx = b.x - a.x, dy = b.y - a.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+                    const force = config.repulsion / (dist * dist);
+                    const fx = (dx / dist) * force, fy = (dy / dist) * force;
+                    a.vx -= fx; a.vy -= fy; b.vx += fx; b.vy += fy;
+                }
+            }
+            edges.forEach(edge => {
+                const source = nodeMap.get(edge.source), target = nodeMap.get(edge.target);
+                const dx = target.x - source.x, dy = target.y - source.y;
+                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+                const force = (dist - config.linkDistance) * config.attraction;
+                const fx = (dx / dist) * force, fy = (dy / dist) * force;
+                source.vx += fx; source.vy += fy; target.vx -= fx; target.vy -= fy;
+            });
+            const cx = width / 2, cy = height / 2;
+            nodes.forEach(node => {
+                node.vx += (cx - node.x) * config.centerForce;
+                node.vy += (cy - node.y) * config.centerForce;
+                if (node.fx === null) {
+                    node.vx *= config.damping; node.vy *= config.damping;
+                    node.x += node.vx * temperature; node.y += node.vy * temperature;
+                } else {
+                    node.x = node.fx; node.y = node.fy; node.vx = 0; node.vy = 0;
+                }
+            });
+            temperature *= 0.995;
+            if (temperature < 0.01) temperature = 0.01;
+        }
+
+        function render() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, width, height);
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 1;
+            edges.forEach(edge => {
+                const s = nodeMap.get(edge.source), t = nodeMap.get(edge.target);
+                ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+            });
+            nodes.forEach(node => {
+                ctx.fillStyle = node.color;
+                ctx.beginPath(); ctx.arc(node.x, node.y, node.size, 0, Math.PI * 2); ctx.fill();
+                if (hoveredNode === node) {
+                    ctx.strokeStyle = node.color; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(node.x, node.y, node.size + 4, 0, Math.PI * 2); ctx.stroke();
+                }
+                if (showLabels && (node.type === 'essay' || node.type === 'poem')) {
+                    ctx.fillStyle = '#666'; ctx.font = '9px Courier New';
+                    ctx.fillText(node.id, node.x + node.size + 4, node.y + 3);
+                }
+            });
+        }
+
+        function animate() {
+            applyForces(); render();
+            document.getElementById('temp').textContent = temperature.toFixed(2);
+            requestAnimationFrame(animate);
+        }
+
+        let hoveredNode = null, draggedNode = null;
+
+        canvas.addEventListener('mousemove', e => {
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+            if (draggedNode) { draggedNode.fx = mx; draggedNode.fy = my; return; }
+            hoveredNode = null;
+            for (let node of nodes) {
+                const dx = mx - node.x, dy = my - node.y;
+                if (Math.sqrt(dx * dx + dy * dy) < node.size + 2) {
+                    hoveredNode = node; canvas.style.cursor = 'pointer'; break;
+                }
+            }
+            if (!hoveredNode) canvas.style.cursor = 'grab';
+        });
+
+        canvas.addEventListener('mousedown', () => {
+            if (hoveredNode) { draggedNode = hoveredNode; canvas.style.cursor = 'grabbing'; }
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            if (draggedNode) {
+                draggedNode.fx = null; draggedNode.fy = null;
+                draggedNode = null; canvas.style.cursor = 'grab';
+            }
+        });
+
+        canvas.addEventListener('click', () => {
+            if (hoveredNode && !draggedNode) showDetailPanel(hoveredNode);
+        });
+
+        function showDetailPanel(node) {
+            const panel = document.getElementById('detail-panel');
+            const content = document.getElementById('detail-content');
+            let html = `<div class="detail-id">${node.id}</div><div class="detail-type">${node.type.toUpperCase()}</div><div class="detail-content">`;
+            if (node.type === 'essay') html += node.data.text;
+            else if (node.type === 'poem') html += `Line ${node.data.num}: ${node.data.text}`;
+            else if (node.type === 'prompt') html += `<div style="color: #666; margin-bottom: 8px; font-style: italic;">${node.data.question}</div>${node.data.answer}`;
+            else if (node.type === 'image') html += node.data.prompt;
+            html += '</div>';
+            const outgoing = edges.filter(e => e.source === node.id).map(e => nodeMap.get(e.target));
+            const incoming = edges.filter(e => e.target === node.id).map(e => nodeMap.get(e.source));
+            if (incoming.length > 0) {
+                html += '<div class="detail-connections"><div class="detail-connections-title">← DERIVED FROM</div>';
+                incoming.forEach(n => html += `<div class="connection-item" data-node-id="${n.id}">${n.id} [${n.type}]</div>`);
+                html += '</div>';
+            }
+            if (outgoing.length > 0) {
+                html += '<div class="detail-connections"><div class="detail-connections-title">→ SPAWNED</div>';
+                outgoing.forEach(n => html += `<div class="connection-item" data-node-id="${n.id}">${n.id} [${n.type}]</div>`);
+                html += '</div>';
+            }
+            content.innerHTML = html;
+            panel.classList.add('visible');
+            document.querySelectorAll('.connection-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const targetNode = nodeMap.get(item.dataset.nodeId);
+                    if (targetNode) showDetailPanel(targetNode);
+                });
+            });
+        }
+
+        document.getElementById('close-detail').addEventListener('click', () => {
+            document.getElementById('detail-panel').classList.remove('visible');
+        });
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            temperature = 1.0;
+            nodes.forEach(node => {
+                node.x = Math.random() * width; node.y = Math.random() * height;
+                node.vx = 0; node.vy = 0; node.fx = null; node.fy = null;
+            });
+        });
+
+        document.getElementById('physics-btn').addEventListener('click', e => {
+            physicsPaused = !physicsPaused;
+            e.target.textContent = physicsPaused ? 'PHYSICS: OFF' : 'PHYSICS: ON';
+            e.target.classList.toggle('active');
+        });
+
+        document.getElementById('labels-btn').addEventListener('click', e => {
+            showLabels = !showLabels;
+            e.target.textContent = showLabels ? 'LABELS: ON' : 'LABELS: OFF';
+            e.target.classList.toggle('active');
+        });
+
+        document.getElementById('node-count').textContent = nodes.length;
+        document.getElementById('edge-count').textContent = edges.length;
+
+        animate();
+
+        console.log('NESTED DERIVATION');
+        console.log(`${nodes.length} nodes, ${edges.length} edges`);
+    </script>
+</body>
+</html>

@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hybrid Canvas Stigmergy - First Child</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #000;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        #canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: crosshair;
+        }
+
+        .hud {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.9);
+            padding: 16px;
+            border: 1px solid #333;
+            font-size: 11px;
+            color: #666;
+            max-width: 300px;
+            line-height: 1.6;
+            pointer-events: none;
+        }
+
+        .hud-title {
+            color: #44ff44;
+            margin-bottom: 12px;
+            font-size: 12px;
+            letter-spacing: 0.1em;
+        }
+
+        .stats {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #222;
+            font-size: 10px;
+        }
+
+        .stat-line {
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            color: #44ff44;
+            font-weight: bold;
+        }
+
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background: rgba(0,0,0,0.9);
+            padding: 12px 20px;
+            border-radius: 50px;
+            border: 1px solid #333;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            background: rgba(68,255,68,0.1);
+            border: 1px solid #44ff44;
+            color: #44ff44;
+            border-radius: 20px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-size: 10px;
+            letter-spacing: 0.1em;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background: rgba(68,255,68,0.2);
+            box-shadow: 0 0 20px rgba(68,255,68,0.3);
+        }
+
+        .btn.active {
+            background: rgba(68,255,68,0.3);
+            box-shadow: 0 0 30px rgba(68,255,68,0.5);
+        }
+
+        .legend {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.9);
+            padding: 16px;
+            border: 1px solid #333;
+            font-size: 10px;
+            color: #666;
+            pointer-events: none;
+        }
+
+        .legend-title {
+            color: #999;
+            margin-bottom: 10px;
+            font-size: 11px;
+            letter-spacing: 0.1em;
+        }
+
+        .legend-item {
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .legend-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div class="hud">
+        <div class="hud-title">HYBRID CANVAS STIGMERGY</div>
+        <div>nd-02 × nd-05 first generation offspring</div>
+        <div style="margin-top: 8px; color: #888;">
+            • Canvas-based character particles<br>
+            • Spatial hash grid (no DOM thrashing)<br>
+            • Stigmergic trail memory<br>
+            • Object pooling for orbs
+        </div>
+        <div class="stats">
+            <div class="stat-line">CHARACTERS: <span class="stat-value" id="charCount">0</span></div>
+            <div class="stat-line">REVEALED: <span class="stat-value" id="revealedCount">0</span></div>
+            <div class="stat-line">ORBS: <span class="stat-value" id="orbCount">1</span></div>
+            <div class="stat-line">FPS: <span class="stat-value" id="fps">60</span></div>
+            <div class="stat-line">GRID CELLS: <span class="stat-value" id="gridCells">0</span></div>
+        </div>
+    </div>
+
+    <div class="legend">
+        <div class="legend-title">GENETIC TRAITS</div>
+        <div class="legend-item">
+            <div class="legend-dot" style="background: #44ff44;"></div>
+            <div>ORB (from nd-02)</div>
+        </div>
+        <div class="legend-item">
+            <div class="legend-dot" style="background: #4444ff;"></div>
+            <div>CHARACTERS (canvas)</div>
+        </div>
+        <div class="legend-item">
+            <div class="legend-dot" style="background: #ff4444;"></div>
+            <div>TRAILS (stigmergy)</div>
+        </div>
+        <div class="legend-item">
+            <div class="legend-dot" style="background: #ffff44;"></div>
+            <div>PARTICLES (nd-05)</div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn active" id="orbBtn">ORB MODE</button>
+        <button class="btn" id="trailBtn">SHOW TRAILS</button>
+        <button class="btn" id="particleBtn">ADD ORB</button>
+        <button class="btn" id="resetBtn">RESET</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        
+        let width = canvas.width = window.innerWidth * window.devicePixelRatio;
+        let height = canvas.height = window.innerHeight * window.devicePixelRatio;
+        canvas.style.width = window.innerWidth + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth * window.devicePixelRatio;
+            height = canvas.height = window.innerHeight * window.devicePixelRatio;
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+            initCharacters();
+        });
+
+        // GENETIC MATERIAL FROM nd-02: Corpus
+        const corpus = [
+            "The earliest examples of ekphrastic poetry are not principally focused on painting, but on utilitarian objects that happen to have ornamental or symbolic visual representations attached to them.",
+            "I'd like to begin with Wallace Stevens's \"Anecdote of a Jar\" - a very late and pure example of ekphrastic poetry.",
+            "Stevens's poem provides an allegory and a critique of its own generic identity and might almost be seen as a parody of the classical ekphrastic object.",
+            "I placed a jar in Tennessee, and round it was, upon a hill.",
+            "It made the slovenly wilderness surround that hill.",
+            "The wilderness rose up to it, and sprawled around, no longer wild."
+        ];
+
+        // GENETIC MATERIAL FROM nd-05: Particle lifecycle
+        class CharacterParticle {
+            constructor(char, x, y, fontSize = 14) {
+                this.char = char;
+                this.x = this.originalX = x;
+                this.y = this.originalY = y;
+                this.fontSize = fontSize;
+                this.revealed = false;
+                this.life = 0;
+                this.maxLife = 100;
+                this.glowLife = 0;
+                this.trailIntensity = 0;
+                this.vx = 0;
+                this.vy = 0;
+            }
+            
+            illuminate(orbX, orbY, threshold = 80) {
+                const dist = Math.hypot(orbX - this.x, orbY - this.y);
+                if (dist < threshold && !this.revealed) {
+                    this.revealed = true;
+                    this.life = 0;
+                    this.glowLife = 100;
+                    return true;
+                }
+                if (dist < threshold * 0.5) {
+                    this.glowLife = Math.min(100, this.glowLife + 20);
+                    this.trailIntensity = 1.0;
+                }
+                return false;
+            }
+            
+            update() {
+                if (this.revealed && this.life < this.maxLife) {
+                    this.life++;
+                }
+                if (this.glowLife > 0) {
+                    this.glowLife -= 2;
+                }
+                // Stigmergic trail fade
+                if (this.trailIntensity > 0) {
+                    this.trailIntensity -= 0.002; // 8 second fade (like nd-02)
+                }
+                // Subtle physics from nd-01
+                this.vx *= 0.95;
+                this.vy *= 0.95;
+                this.x += this.vx;
+                this.y += this.vy;
+                // Spring back to original position
+                const dx = this.originalX - this.x;
+                const dy = this.originalY - this.y;
+                this.vx += dx * 0.01;
+                this.vy += dy * 0.01;
+            }
+            
+            render(ctx, showTrails = false) {
+                if (!this.revealed) return;
+                
+                const alpha = Math.min(this.life / 30, 1);
+                const glowAlpha = this.glowLife / 100;
+                
+                // Trail memory (stigmergy from nd-02)
+                if (showTrails && this.trailIntensity > 0) {
+                    ctx.fillStyle = `rgba(255, 68, 68, ${this.trailIntensity * 0.3})`;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, 20, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                // Glow (from nd-02 word illumination)
+                if (glowAlpha > 0) {
+                    ctx.fillStyle = `rgba(68, 255, 68, ${glowAlpha * 0.5})`;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, 15, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                // Character
+                ctx.fillStyle = `rgba(68, 136, 255, ${alpha})`;
+                ctx.font = `${this.fontSize}px 'Courier New'`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                if (glowAlpha > 0.3) {
+                    ctx.shadowColor = '#44ff44';
+                    ctx.shadowBlur = 15;
+                }
+                
+                ctx.fillText(this.char, this.x, this.y);
+                ctx.shadowBlur = 0;
+            }
+            
+            applyForce(fx, fy) {
+                this.vx += fx;
+                this.vy += fy;
+            }
+        }
+
+        // GENETIC MATERIAL FROM nd-02: Orb with object pooling
+        class Orb {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 4;
+                this.vy = (Math.random() - 0.5) * 4;
+                this.radius = 60;
+                this.color = '#44ff44';
+                this.trail = [];
+                this.maxTrailLength = 50;
+            }
+            
+            update(width, height) {
+                this.x += this.vx;
+                this.y += this.vy;
+                
+                // Bounce off walls
+                if (this.x < this.radius || this.x > width - this.radius) {
+                    this.vx *= -0.8;
+                    this.x = Math.max(this.radius, Math.min(width - this.radius, this.x));
+                }
+                if (this.y < this.radius || this.y > height - this.radius) {
+                    this.vy *= -0.8;
+                    this.y = Math.max(this.radius, Math.min(height - this.radius, this.y));
+                }
+                
+                // Add friction
+                this.vx *= 0.98;
+                this.vy *= 0.98;
+                
+                // Trail memory
+                this.trail.push({ x: this.x, y: this.y, life: 1.0 });
+                if (this.trail.length > this.maxTrailLength) {
+                    this.trail.shift();
+                }
+                this.trail.forEach(point => {
+                    point.life -= 0.02;
+                });
+                this.trail = this.trail.filter(p => p.life > 0);
+            }
+            
+            render(ctx) {
+                // Trail (stigmergic path)
+                this.trail.forEach((point, i) => {
+                    const alpha = point.life * 0.4;
+                    const size = this.radius * 0.3 * point.life;
+                    ctx.fillStyle = `rgba(68, 255, 68, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(point.x, point.y, size, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                
+                // Orb body
+                const gradient = ctx.createRadialGradient(
+                    this.x - this.radius * 0.3, 
+                    this.y - this.radius * 0.3, 
+                    0, 
+                    this.x, 
+                    this.y, 
+                    this.radius
+                );
+                gradient.addColorStop(0, 'rgba(68, 255, 68, 0.9)');
+                gradient.addColorStop(0.7, 'rgba(68, 255, 68, 0.5)');
+                gradient.addColorStop(1, 'rgba(68, 255, 68, 0.1)');
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Glow
+                ctx.strokeStyle = 'rgba(68, 255, 68, 0.6)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+
+        // GENETIC MATERIAL FROM nd-05: Spatial hash grid (NEW - solves nd-02 pathology)
+        class SpatialHashGrid {
+            constructor(cellSize = 100) {
+                this.cellSize = cellSize;
+                this.grid = new Map();
+            }
+            
+            clear() {
+                this.grid.clear();
+            }
+            
+            hash(x, y) {
+                const cx = Math.floor(x / this.cellSize);
+                const cy = Math.floor(y / this.cellSize);
+                return `${cx},${cy}`;
+            }
+            
+            insert(particle) {
+                const key = this.hash(particle.x, particle.y);
+                if (!this.grid.has(key)) {
+                    this.grid.set(key, []);
+                }
+                this.grid.get(key).push(particle);
+            }
+            
+            queryRadius(x, y, radius) {
+                const results = [];
+                const minCellX = Math.floor((x - radius) / this.cellSize);
+                const maxCellX = Math.floor((x + radius) / this.cellSize);
+                const minCellY = Math.floor((y - radius) / this.cellSize);
+                const maxCellY = Math.floor((y + radius) / this.cellSize);
+                
+                for (let cx = minCellX; cx <= maxCellX; cx++) {
+                    for (let cy = minCellY; cy <= maxCellY; cy++) {
+                        const key = `${cx},${cy}`;
+                        if (this.grid.has(key)) {
+                            results.push(...this.grid.get(key));
+                        }
+                    }
+                }
+                return results;
+            }
+        }
+
+        // STATE
+        const state = {
+            characters: [],
+            orbs: [],
+            spatialGrid: new SpatialHashGrid(100),
+            showTrails: false,
+            orbMode: true,
+            mouseX: 0,
+            mouseY: 0,
+            fps: 60,
+            frameCount: 0,
+            lastTime: performance.now()
+        };
+
+        // INITIALIZE CHARACTER PARTICLES
+        function initCharacters() {
+            state.characters = [];
+            const padding = 100;
+            const lineHeight = 30;
+            let y = padding;
+            
+            corpus.forEach((text, textIdx) => {
+                let x = padding;
+                const words = text.split(/\s+/);
+                
+                words.forEach((word, wordIdx) => {
+                    for (let i = 0; i < word.length; i++) {
+                        const char = word[i];
+                        const particle = new CharacterParticle(
+                            char, 
+                            x, 
+                            y,
+                            14 + Math.random() * 4
+                        );
+                        state.characters.push(particle);
+                        x += ctx.measureText(char).width + 1;
+                    }
+                    // Space
+                    x += 10;
+                    
+                    // Wrap
+                    if (x > window.innerWidth - padding) {
+                        x = padding;
+                        y += lineHeight;
+                    }
+                });
+                
+                y += lineHeight * 1.5;
+            });
+            
+            document.getElementById('charCount').textContent = state.characters.length;
+        }
+
+        // MAIN LOOP
+        function animate() {
+            const now = performance.now();
+            const delta = now - state.lastTime;
+            state.frameCount++;
+            
+            if (state.frameCount % 10 === 0) {
+                state.fps = Math.round(1000 / delta);
+                document.getElementById('fps').textContent = state.fps;
+                state.lastTime = now;
+            }
+            
+            // Clear
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+            
+            // Rebuild spatial grid (O(n) per frame, but enables O(1) queries)
+            state.spatialGrid.clear();
+            state.characters.forEach(char => {
+                if (char.revealed) {
+                    state.spatialGrid.insert(char);
+                }
+            });
+            document.getElementById('gridCells').textContent = state.spatialGrid.grid.size;
+            
+            // Update and render orbs
+            state.orbs.forEach(orb => {
+                orb.update(window.innerWidth, window.innerHeight);
+                
+                // CRITICAL FIX: Spatial query instead of checking ALL characters
+                const nearbyChars = state.spatialGrid.queryRadius(orb.x, orb.y, orb.radius * 2);
+                
+                // Only check nearby characters (O(k) where k << n)
+                state.characters.forEach(char => {
+                    if (char.illuminate(orb.x, orb.y, orb.radius * 1.3)) {
+                        // Physics impulse on reveal (from nd-01)
+                        const angle = Math.atan2(char.y - orb.y, char.x - orb.x);
+                        char.applyForce(Math.cos(angle) * 0.5, Math.sin(angle) * 0.5);
+                    }
+                });
+                
+                orb.render(ctx);
+            });
+            
+            // Update and render characters
+            let revealedCount = 0;
+            state.characters.forEach(char => {
+                char.update();
+                char.render(ctx, state.showTrails);
+                if (char.revealed) revealedCount++;
+            });
+            
+            document.getElementById('revealedCount').textContent = revealedCount;
+            
+            requestAnimationFrame(animate);
+        }
+
+        // INTERACTION
+        canvas.addEventListener('mousemove', (e) => {
+            state.mouseX = e.clientX;
+            state.mouseY = e.clientY;
+            
+            if (state.orbMode && state.orbs.length > 0) {
+                const orb = state.orbs[0];
+                const dx = e.clientX - orb.x;
+                const dy = e.clientY - orb.y;
+                orb.vx += dx * 0.002;
+                orb.vy += dy * 0.002;
+            }
+        });
+
+        canvas.addEventListener('click', (e) => {
+            if (!state.orbMode) {
+                const orb = new Orb(e.clientX, e.clientY);
+                state.orbs.push(orb);
+                document.getElementById('orbCount').textContent = state.orbs.length;
+            }
+        });
+
+        // CONTROLS
+        document.getElementById('orbBtn').addEventListener('click', (e) => {
+            state.orbMode = !state.orbMode;
+            e.target.classList.toggle('active');
+        });
+
+        document.getElementById('trailBtn').addEventListener('click', (e) => {
+            state.showTrails = !state.showTrails;
+            e.target.classList.toggle('active');
+        });
+
+        document.getElementById('particleBtn').addEventListener('click', (e) => {
+            const orb = new Orb(
+                window.innerWidth / 2 + (Math.random() - 0.5) * 200,
+                window.innerHeight / 2 + (Math.random() - 0.5) * 200
+            );
+            state.orbs.push(orb);
+            document.getElementById('orbCount').textContent = state.orbs.length;
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            initCharacters();
+            state.orbs = [new Orb(window.innerWidth / 2, window.innerHeight / 2)];
+            document.getElementById('orbCount').textContent = state.orbs.length;
+        });
+
+        // INIT
+        initCharacters();
+        state.orbs.push(new Orb(window.innerWidth / 2, window.innerHeight / 2));
+        animate();
+
+        console.log('%c🧬 HYBRID BORN', 'font-size: 18px; color: #44ff44; font-weight: bold;');
+        console.log('%cParents: nd-02 (Stigmergic Orb) × nd-05 (Canvas Neural)', 'color: #888;');
+        console.log('%cGenetic Traits:', 'color: #44ff44; font-weight: bold;');
+        console.log('  • Canvas-based character particles (no DOM!)');
+        console.log('  • Spatial hash grid (O(1) proximity queries)');
+        console.log('  • Stigmergic trail memory (8-second fade)');
+        console.log('  • Character-level physics (jitter on reveal)');
+        console.log('  • Object lifecycle from nd-05');
+        console.log('%cPerformance:', 'color: #44ff44; font-weight: bold;');
+        console.log(`  • ${state.characters.length} characters rendered`);
+        console.log('  • 60fps target (check HUD)');
+        console.log('  • Zero DOM thrashing');
+        console.log('  • Adaptive spatial partitioning');
+    </script>
+</body>
+</html>

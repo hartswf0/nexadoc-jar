@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>STIGMERGIC JAR - Persistent Trails (nd-12)</title>
+    <style>
+        * { 
+            margin: 0; 
+            padding: 0; 
+            box-sizing: border-box; 
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        body { 
+            background: #000; 
+            color: #e0e0e0; 
+            font-family: 'Monaco', monospace;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            /* Mobile optimizations */
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            overscroll-behavior: none;
+        }
+        
+        #canvas { 
+            display: block; 
+            cursor: grab;
+            touch-action: none;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #canvas:active {
+            cursor: grabbing;
+        }
+        
+        #loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #44ff44;
+            font-size: 12px;
+            text-align: center;
+            opacity: 1;
+            transition: opacity 0.3s;
+        }
+        
+        #loading.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        /* Menu Button */
+        .menu-btn {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            width: 44px;
+            height: 44px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid rgba(100, 255, 100, 0.3);
+            border-radius: 8px;
+            cursor: pointer;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.2s;
+        }
+        
+        .menu-btn:active {
+            transform: scale(0.95);
+            background: rgba(100, 255, 100, 0.2);
+        }
+        
+        .menu-btn span {
+            width: 20px;
+            height: 2px;
+            background: #44ff44;
+            transition: all 0.2s;
+        }
+        
+        /* Modal */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            z-index: 999;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        
+        .modal.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        
+        .modal-content {
+            background: #0a0a0a;
+            border: 1px solid #44ff44;
+            border-radius: 12px;
+            padding: 30px;
+            max-width: 320px;
+            width: 90%;
+        }
+        
+        .modal-title {
+            color: #44ff44;
+            font-size: 18px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: bold;
+        }
+        
+        .modal-option {
+            background: rgba(100, 255, 100, 0.1);
+            border: 1px solid rgba(100, 255, 100, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: center;
+            font-size: 14px;
+        }
+        
+        .modal-option:active {
+            transform: scale(0.98);
+            background: rgba(100, 255, 100, 0.2);
+        }
+        
+        .modal-option.active {
+            background: rgba(100, 255, 100, 0.3);
+            border-color: #44ff44;
+        }
+        
+        .modal-close {
+            margin-top: 20px;
+            padding: 12px;
+            background: transparent;
+            border: 1px solid #666;
+            border-radius: 8px;
+            color: #888;
+            cursor: pointer;
+            width: 100%;
+            font-size: 12px;
+        }
+        
+        .status {
+            font-size: 11px;
+            color: #666;
+            margin-top: 8px;
+        }
+        
+        .status.active {
+            color: #44ff44;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        🏺 STIGMERGIC JAR...<br>
+        Persistent trails enabled<br>
+        Auto-play activated
+    </div>
+    
+    <canvas id="canvas"></canvas>
+    
+    <!-- Menu Button -->
+    <div class="menu-btn" id="menuBtn">
+        <span></span>
+        <span></span>
+        <span></span>
+    </div>
+    
+    <!-- Modal -->
+    <div class="modal" id="modal">
+        <div class="modal-content">
+            <div class="modal-title">STIGMERGIC CONTROLS</div>
+            
+            <div class="modal-option" id="fullscreenBtn">
+                <div>FULLSCREEN</div>
+                <div class="status" id="fullscreenStatus">Tap to enable</div>
+            </div>
+            
+            <div class="modal-option" id="autoPlayBtn">
+                <div>AUTO-PLAY</div>
+                <div class="status" id="autoPlayStatus">Active (default ON)</div>
+            </div>
+            
+            <div class="modal-option" id="rotationBtn">
+                <div>ROTATION SPEED</div>
+                <div class="status" id="rotationStatus">Normal</div>
+            </div>
+            
+            <div class="modal-option" id="wireframeBtn">
+                <div>WIREFRAME</div>
+                <div class="status" id="wireframeStatus">Visible</div>
+            </div>
+            
+            <div class="modal-option" id="connectionsBtn">
+                <div>CONNECTIONS</div>
+                <div class="status" id="connectionsStatus">Always visible</div>
+            </div>
+            
+            <div class="modal-option" id="trailsBtn">
+                <div>STIGMERGIC TRAILS</div>
+                <div class="status" id="trailsStatus">Active</div>
+            </div>
+            
+            <button class="modal-close" id="closeBtn">CLOSE</button>
+        </div>
+    </div>
+
+    <script>
+        // VOLUMETRIC-JAR - Words distributed in TRUE 3D cylindrical volume
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const loadingEl = document.getElementById('loading');
+        
+        let width, height, centerX, centerY;
+        let rotation = 0;
+        let scale = 2.2; // Much bigger for mobile
+        let isDragging = false;
+        let lastMouseX = 0;
+        let lastTouchX = 0;
+        
+        // Word particles in 3D space
+        const wordParticles = [];
+        
+        // Connection lines (for flow visualization)
+        const activeConnections = [];
+        
+        // Stigmergic trails (persistent interaction traces)
+        const stigmergicTrails = [];
+        const clickTraces = []; // Persistent click locations
+        
+        // Auto-play mode - ON BY DEFAULT
+        let autoPlayMode = true;
+        let autoPlayInterval = null;
+        
+        // Display modes
+        let rotationSpeed = 1; // 0 = stopped, 1 = normal, 2 = fast
+        let showWireframe = true;
+        let showConnections = 'always'; // Default to always for art
+        let showTrails = true; // Stigmergic trails ON
+        let trailDecay = 0.98; // How fast trails fade
+        
+        // UI elements
+        const menuBtn = document.getElementById('menuBtn');
+        const modal = document.getElementById('modal');
+        const closeBtn = document.getElementById('closeBtn');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const fullscreenStatus = document.getElementById('fullscreenStatus');
+        const autoPlayBtn = document.getElementById('autoPlayBtn');
+        const autoPlayStatus = document.getElementById('autoPlayStatus');
+        const rotationBtn = document.getElementById('rotationBtn');
+        const rotationStatus = document.getElementById('rotationStatus');
+        const wireframeBtn = document.getElementById('wireframeBtn');
+        const wireframeStatus = document.getElementById('wireframeStatus');
+        const connectionsBtn = document.getElementById('connectionsBtn');
+        const connectionsStatus = document.getElementById('connectionsStatus');
+        const trailsBtn = document.getElementById('trailsBtn');
+        const trailsStatus = document.getElementById('trailsStatus');
+        
+        // Jar dimensions - MUCH LARGER to fill screen
+        const JAR_RADIUS = 0.35; // Was 0.2, now 75% bigger
+        const JAR_TOP = -0.55; // Taller
+        const JAR_BOTTOM = 0.55; // Taller
+        const JAR_HEIGHT = JAR_BOTTOM - JAR_TOP;
+        
+        // Audio system
+        let audioContext;
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+        
+        function playTone(frequency, duration, volume = 0.03) {
+            if (!audioContext) return;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.frequency.value = frequency;
+            gain.gain.value = volume;
+            osc.start();
+            osc.stop(audioContext.currentTime + duration);
+        }
+        
+        // Initialize
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+            
+            // Mouse events
+            canvas.addEventListener('mousedown', onMouseDown);
+            canvas.addEventListener('mousemove', onMouseMove);
+            canvas.addEventListener('mouseup', onMouseUp);
+            canvas.addEventListener('click', onClick);
+            canvas.addEventListener('wheel', onWheel);
+            
+            // Touch events
+            canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+            canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+            canvas.addEventListener('touchend', onTouchEnd);
+            
+            // Generate 3D word volume
+            generate3DVolumetricWords();
+            
+            setTimeout(() => {
+                loadingEl.classList.add('hidden');
+                animate();
+            }, 400); // Faster fade for immediate art experience
+            
+            console.log('%c🏺 STIGMERGIC JAR BORN', 'font-size: 16px; color: #44ff44; font-weight: bold;');
+            console.log('Parents: nd-11 (volumetric) × stig.html (trails)');
+            console.log('Features: Auto-play, persistent trails, stigmergic traces');
+            
+            // Setup UI
+            setupUI();
+            
+            // Start auto-play automatically
+            startAutoPlay();
+            autoPlayStatus.textContent = 'Active';
+            autoPlayStatus.classList.add('active');
+            autoPlayBtn.classList.add('active');
+        }
+        
+        function setupUI() {
+            // Menu button
+            menuBtn.addEventListener('click', () => {
+                modal.classList.add('show');
+            });
+            
+            // Close modal
+            closeBtn.addEventListener('click', () => {
+                modal.classList.remove('show');
+            });
+            
+            // Close on background click
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    modal.classList.remove('show');
+                }
+            });
+            
+            // Fullscreen toggle
+            fullscreenBtn.addEventListener('click', toggleFullscreen);
+            
+            // Auto-play toggle
+            autoPlayBtn.addEventListener('click', toggleAutoPlay);
+            
+            // Rotation speed toggle
+            rotationBtn.addEventListener('click', toggleRotationSpeed);
+            
+            // Wireframe toggle
+            wireframeBtn.addEventListener('click', toggleWireframe);
+            
+            // Connections toggle
+            connectionsBtn.addEventListener('click', toggleConnections);
+            
+            // Trails toggle
+            trailsBtn.addEventListener('click', toggleTrails);
+            trailsBtn.classList.add('active');
+            trailsStatus.classList.add('active');
+            
+            // Update fullscreen status
+            document.addEventListener('fullscreenchange', updateFullscreenStatus);
+            document.addEventListener('webkitfullscreenchange', updateFullscreenStatus);
+        }
+        
+        function toggleFullscreen() {
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                // Enter fullscreen
+                const elem = document.documentElement;
+                if (elem.requestFullscreen) {
+                    elem.requestFullscreen();
+                } else if (elem.webkitRequestFullscreen) {
+                    elem.webkitRequestFullscreen();
+                }
+            } else {
+                // Exit fullscreen
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                }
+            }
+        }
+        
+        function updateFullscreenStatus() {
+            const isFullscreen = document.fullscreenElement || document.webkitFullscreenElement;
+            if (isFullscreen) {
+                fullscreenStatus.textContent = 'Active';
+                fullscreenStatus.classList.add('active');
+                fullscreenBtn.classList.add('active');
+            } else {
+                fullscreenStatus.textContent = 'Tap to enable';
+                fullscreenStatus.classList.remove('active');
+                fullscreenBtn.classList.remove('active');
+            }
+        }
+        
+        function toggleAutoPlay() {
+            autoPlayMode = !autoPlayMode;
+            
+            if (autoPlayMode) {
+                startAutoPlay();
+                autoPlayStatus.textContent = 'Active';
+                autoPlayStatus.classList.add('active');
+                autoPlayBtn.classList.add('active');
+            } else {
+                stopAutoPlay();
+                autoPlayStatus.textContent = 'Neural flow mode';
+                autoPlayStatus.classList.remove('active');
+                autoPlayBtn.classList.remove('active');
+            }
+        }
+        
+        function startAutoPlay() {
+            initAudio();
+            
+            // Stochastic neural network pattern
+            function fireNextPattern() {
+                if (!autoPlayMode) return;
+                if (wordParticles.length === 0) return;
+                
+                // Pick 1-4 random words to fire simultaneously
+                const numFires = 1 + Math.floor(Math.random() * 4);
+                
+                for (let i = 0; i < numFires; i++) {
+                    setTimeout(() => {
+                        const randomWord = wordParticles[Math.floor(Math.random() * wordParticles.length)];
+                        fireNeuron(randomWord);
+                    }, i * 80); // Slight cascade
+                }
+                
+                // Variable interval for organic feel (like nd-02 flow)
+                const nextInterval = 200 + Math.random() * 1000; // 200-1200ms
+                autoPlayInterval = setTimeout(fireNextPattern, nextInterval);
+            }
+            
+            fireNextPattern();
+        }
+        
+        function stopAutoPlay() {
+            if (autoPlayInterval) {
+                clearTimeout(autoPlayInterval);
+                autoPlayInterval = null;
+            }
+            autoPlayMode = false;
+        }
+        
+        function toggleRotationSpeed() {
+            rotationSpeed = (rotationSpeed + 1) % 3; // Cycle: 0, 1, 2
+            
+            const labels = ['Stopped', 'Normal', 'Fast'];
+            rotationStatus.textContent = labels[rotationSpeed];
+            
+            if (rotationSpeed === 0) {
+                rotationBtn.classList.remove('active');
+                rotationStatus.classList.remove('active');
+            } else {
+                rotationBtn.classList.add('active');
+                rotationStatus.classList.add('active');
+            }
+        }
+        
+        function toggleWireframe() {
+            showWireframe = !showWireframe;
+            
+            if (showWireframe) {
+                wireframeStatus.textContent = 'Visible';
+                wireframeStatus.classList.add('active');
+                wireframeBtn.classList.add('active');
+            } else {
+                wireframeStatus.textContent = 'Hidden';
+                wireframeStatus.classList.remove('active');
+                wireframeBtn.classList.remove('active');
+            }
+        }
+        
+        function toggleConnections() {
+            // Cycle through: fire -> always -> never -> fire
+            if (showConnections === 'fire') {
+                showConnections = 'always';
+                connectionsStatus.textContent = 'Always visible';
+            } else if (showConnections === 'always') {
+                showConnections = 'never';
+                connectionsStatus.textContent = 'Hidden';
+            } else {
+                showConnections = 'fire';
+                connectionsStatus.textContent = 'On fire only';
+            }
+            
+            if (showConnections === 'never') {
+                connectionsBtn.classList.remove('active');
+                connectionsStatus.classList.remove('active');
+            } else {
+                connectionsBtn.classList.add('active');
+                connectionsStatus.classList.add('active');
+            }
+        }
+        
+        function toggleTrails() {
+            showTrails = !showTrails;
+            
+            if (showTrails) {
+                trailsStatus.textContent = 'Active';
+                trailsStatus.classList.add('active');
+                trailsBtn.classList.add('active');
+            } else {
+                trailsStatus.textContent = 'Hidden';
+                trailsStatus.classList.remove('active');
+                trailsBtn.classList.remove('active');
+            }
+        }
+        
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            centerX = width / 2;
+            centerY = height / 2;
+            
+            // Responsive scale for mobile
+            const aspectRatio = width / height;
+            if (width < 768) { // Mobile
+                if (aspectRatio < 0.7) {
+                    // Portrait - taller jar
+                    scale = 2.4;
+                } else {
+                    // Landscape - wider view
+                    scale = 2.0;
+                }
+            } else {
+                // Desktop
+                scale = 1.8;
+            }
+        }
+        
+        function generate3DVolumetricWords() {
+            console.log('🏺 Generating 3D volumetric word distribution...');
+            
+            const text = `
+                The earliest examples of ekphrastic poetry are not it seems
+                principally focused on painting but on utilitarian objects
+                that happen to have ornamental or symbolic representations
+                attached to them like shields cups vessels pottery
+                I placed a jar in Tennessee
+                And round it was upon a hill
+                It made the slovenly wilderness
+                surround that hill with tangled vines
+                The wilderness rose up to it
+                and sprawled around no longer wild
+                The jar was round upon the ground
+                and tall and of a port in air
+                It took dominion everywhere
+                The jar was gray and bare
+                It did not give of bird or bush
+                Like nothing else in Tennessee
+                Words curve around the cylindrical surface
+                wrapping in horizontal bands that spiral
+                through three dimensional space creating depth
+                and perspective as they rotate with the jar
+                Each line a different color red green blue
+                jumbled together like a typographic cylinder
+                Dense text wraps continuously around
+                creating a solid block of language
+                visible from all angles as you spin
+                the jar revealing new words constantly
+                Neural firing propagates through bands
+                lighting up neighborhoods of meaning
+                as neurons activate across the surface
+                of this textual container holding memory
+            `.trim();
+            
+            const words = text.split(/\s+/);
+            
+            // VOLUMETRIC DISTRIBUTION - fill entire jar cylinder
+            // Use cylindrical coordinates: (angle, radius, height)
+            
+            const numLayers = 24; // More layers = less density, better readability
+            const wordsPerLayer = Math.ceil(words.length / numLayers);
+            
+            console.log(`📐 Creating ${numLayers} vertical layers with ~${wordsPerLayer} words each`);
+            
+            words.forEach((word, i) => {
+                // Determine layer (height)
+                const layer = Math.floor(i / wordsPerLayer);
+                const layerProgress = layer / (numLayers - 1); // 0 to 1
+                const y = JAR_TOP + layerProgress * JAR_HEIGHT;
+                
+                // Position within layer
+                const posInLayer = i % wordsPerLayer;
+                const angleStep = (Math.PI * 2) / wordsPerLayer;
+                const angle = posInLayer * angleStep + (Math.random() - 0.5) * 0.4; // Add jitter
+                
+                // Better radial distribution - favor outer areas to reduce core density
+                // Use power distribution to push words toward edges
+                const radiusFactor = Math.pow(Math.random(), 0.5); // Square root distribution
+                const radius = radiusFactor * JAR_RADIUS * 0.95; // Fill almost to edge
+                
+                // Convert to Cartesian coordinates
+                const x = radius * Math.cos(angle);
+                const z = radius * Math.sin(angle);
+                
+                // Color based on height (gradient)
+                const heightFactor = (y - JAR_TOP) / JAR_HEIGHT;
+                const r = 180 + heightFactor * 70;
+                const g = 200 + heightFactor * 40;
+                const b = 240 - heightFactor * 100;
+                
+                wordParticles.push({
+                    word,
+                    x, // Cartesian
+                    y,
+                    z,
+                    angle, // Store for reference
+                    radius,
+                    layer,
+                    r, g, b,
+                    brightness: (r + g + b) / 3,
+                    scale: 1.0,
+                    opacity: 0.8,
+                    firing: false,
+                    firingTime: 0
+                });
+            });
+            
+            console.log(`✓ Created ${wordParticles.length} volumetric word particles`);
+            console.log(`   Layers: ${numLayers}`);
+            console.log(`   Radius range: 0 to ${JAR_RADIUS * 0.85}`);
+            console.log(`   Height range: ${JAR_TOP} to ${JAR_BOTTOM}`);
+        }
+        
+        // Draw jar wireframe with MORE ribs
+        function drawJarWireframe() {
+            const segments = 32;
+            
+            // Draw 12 vertical ribs (more separation)
+            ctx.strokeStyle = 'rgba(100, 255, 100, 0.3)';
+            ctx.lineWidth = 1.5; // Thinner for elegance
+            
+            for (let i = 0; i < 12; i++) {
+                const angle = (i / 12) * Math.PI * 2;
+                
+                ctx.beginPath();
+                let firstPoint = true;
+                
+                for (let j = 0; j <= segments; j++) {
+                    const t = j / segments;
+                    const y = JAR_TOP + JAR_HEIGHT * t;
+                    const x = Math.cos(angle + rotation) * JAR_RADIUS;
+                    const z = Math.sin(angle + rotation) * JAR_RADIUS;
+                    
+                    const proj = project3D(x, y, z, rotation);
+                    
+                    if (firstPoint) {
+                        ctx.moveTo(proj.screenX, proj.screenY);
+                        firstPoint = false;
+                    } else {
+                        ctx.lineTo(proj.screenX, proj.screenY);
+                    }
+                }
+                ctx.stroke();
+            }
+            
+            // Draw top and bottom ellipses - more subtle
+            ctx.strokeStyle = 'rgba(100, 255, 100, 0.4)';
+            ctx.lineWidth = 2;
+            
+            for (let yPos of [JAR_TOP, JAR_BOTTOM]) {
+                ctx.beginPath();
+                let firstPoint = true;
+                
+                for (let i = 0; i <= segments; i++) {
+                    const angle = (i / segments) * Math.PI * 2;
+                    const x = Math.cos(angle + rotation) * JAR_RADIUS;
+                    const z = Math.sin(angle + rotation) * JAR_RADIUS;
+                    
+                    const proj = project3D(x, yPos, z, rotation);
+                    
+                    if (firstPoint) {
+                        ctx.moveTo(proj.screenX, proj.screenY);
+                        firstPoint = false;
+                    } else {
+                        ctx.lineTo(proj.screenX, proj.screenY);
+                    }
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+            
+            // Draw horizontal rings matching layer count
+            ctx.strokeStyle = 'rgba(100, 255, 100, 0.06)';
+            ctx.lineWidth = 0.5; // Very thin
+            
+            for (let ring = 0; ring <= 24; ring++) {
+                const t = ring / 24;
+                const yPos = JAR_TOP + JAR_HEIGHT * t;
+                
+                ctx.beginPath();
+                let firstPoint = true;
+                
+                for (let i = 0; i <= segments; i++) {
+                    const angle = (i / segments) * Math.PI * 2;
+                    const x = Math.cos(angle + rotation) * JAR_RADIUS;
+                    const z = Math.sin(angle + rotation) * JAR_RADIUS;
+                    
+                    const proj = project3D(x, yPos, z, rotation);
+                    
+                    if (firstPoint) {
+                        ctx.moveTo(proj.screenX, proj.screenY);
+                        firstPoint = false;
+                    } else {
+                        ctx.lineTo(proj.screenX, proj.screenY);
+                    }
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+        }
+        
+        // Draw stigmergic trails (persistent paths that fade)
+        function drawStigmergicTrails() {
+            if (!showTrails) return;
+            
+            // Update and draw trails
+            for (let i = stigmergicTrails.length - 1; i >= 0; i--) {
+                const trail = stigmergicTrails[i];
+                trail.opacity *= trailDecay;
+                
+                if (trail.opacity < 0.01) {
+                    stigmergicTrails.splice(i, 1);
+                    continue;
+                }
+                
+                // Draw trail segment
+                const proj = project3D(trail.x, trail.y, trail.z, rotation);
+                if (proj.depth < -0.3) continue;
+                
+                ctx.fillStyle = `rgba(100, 255, 255, ${trail.opacity * 0.4})`;
+                ctx.beginPath();
+                ctx.arc(proj.screenX, proj.screenY, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // Draw click traces (larger, longer-lasting)
+            for (let i = clickTraces.length - 1; i >= 0; i--) {
+                const trace = clickTraces[i];
+                trace.age += 16;
+                
+                if (trace.age > 5000) { // 5 seconds
+                    clickTraces.splice(i, 1);
+                    continue;
+                }
+                
+                const fade = 1 - (trace.age / 5000);
+                const proj = project3D(trace.x, trace.y, trace.z, rotation);
+                if (proj.depth < -0.3) continue;
+                
+                // Ripple effect
+                const ripple = (trace.age / 5000) * 30;
+                ctx.strokeStyle = `rgba(255, 100, 255, ${fade * 0.5})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(proj.screenX, proj.screenY, ripple, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                // Center glow
+                ctx.fillStyle = `rgba(255, 100, 255, ${fade * 0.8})`;
+                ctx.beginPath();
+                ctx.arc(proj.screenX, proj.screenY, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        // Draw connection lines between related words (flow graph)
+        function drawConnectionLines() {
+            // If 'always' mode, draw persistent connections between nearby words
+            if (showConnections === 'always') {
+                // Sample connections (not all - too dense)
+                const step = 8; // Draw every 8th word's connections
+                for (let i = 0; i < wordParticles.length; i += step) {
+                    const particle = wordParticles[i];
+                    const proj = project3D(particle.x, particle.y, particle.z, rotation);
+                    
+                    if (proj.depth < -0.3) continue;
+                    
+                    // Find closest 2-3 neighbors
+                    const neighbors = wordParticles
+                        .filter(p => p !== particle)
+                        .map(p => ({
+                            particle: p,
+                            dist: Math.sqrt(
+                                Math.pow(p.x - particle.x, 2) +
+                                Math.pow(p.y - particle.y, 2) +
+                                Math.pow(p.z - particle.z, 2)
+                            )
+                        }))
+                        .sort((a, b) => a.dist - b.dist)
+                        .slice(0, 2); // Only 2 closest
+                    
+                    neighbors.forEach(({ particle: neighbor }) => {
+                        const projTo = project3D(neighbor.x, neighbor.y, neighbor.z, rotation);
+                        if (projTo.depth < -0.3) return;
+                        
+                        ctx.beginPath();
+                        ctx.moveTo(proj.screenX, proj.screenY);
+                        ctx.lineTo(projTo.screenX, projTo.screenY);
+                        ctx.strokeStyle = 'rgba(100, 200, 255, 0.15)';
+                        ctx.lineWidth = 0.5;
+                        ctx.stroke();
+                    });
+                }
+            }
+            
+            // Draw active connections from firing (always in fire mode, hidden in always/never)
+            for (let i = activeConnections.length - 1; i >= 0; i--) {
+                const conn = activeConnections[i];
+                conn.age += 16; // ~60fps
+                
+                if (conn.age > 1000) {
+                    activeConnections.splice(i, 1);
+                    continue;
+                }
+                
+                // Calculate fade
+                const fade = 1 - (conn.age / 1000);
+                const alpha = fade * 0.6;
+                
+                // Project both endpoints
+                const projFrom = project3D(conn.from.x, conn.from.y, conn.from.z, rotation);
+                const projTo = project3D(conn.to.x, conn.to.y, conn.to.z, rotation);
+                
+                // Skip if either behind viewer
+                if (projFrom.depth < -0.3 || projTo.depth < -0.3) continue;
+                
+                // Draw line
+                ctx.beginPath();
+                ctx.moveTo(projFrom.screenX, projFrom.screenY);
+                ctx.lineTo(projTo.screenX, projTo.screenY);
+                
+                // Color based on connection type
+                const avgBrightness = (conn.from.brightness + conn.to.brightness) / 2;
+                const r = 100 + avgBrightness * 0.5;
+                const g = 200 + avgBrightness * 0.2;
+                const b = 255;
+                
+                ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                ctx.lineWidth = 1.5 * fade;
+                ctx.stroke();
+                
+                // Add glow
+                ctx.shadowBlur = 8 * fade;
+                ctx.shadowColor = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+        }
+        
+        // 3D projection
+        function project3D(x, y, z, rotationY) {
+            // Rotate around Y axis
+            const cos = Math.cos(rotationY);
+            const sin = Math.sin(rotationY);
+            
+            const rotX = x * cos - z * sin;
+            const rotZ = x * sin + z * cos;
+            
+            // Perspective projection
+            const perspective = 800 / (800 + rotZ * 300);
+            const scale3D = 400;
+            
+            const screenX = centerX + rotX * scale3D * scale * perspective;
+            const screenY = centerY + y * scale3D * scale * perspective;
+            const depth = rotZ;
+            const size = scale * perspective;
+            
+            // Opacity based on depth
+            const opacity = Math.max(0, Math.min(1, (rotZ + 0.5)));
+            
+            return { screenX, screenY, depth, size, opacity };
+        }
+        
+        // Render loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Clear
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillRect(0, 0, width, height);
+            
+            // Auto-rotate with speed control
+            if (!isDragging && rotationSpeed > 0) {
+                const speeds = [0, 0.002, 0.005]; // Stopped, Normal, Fast
+                rotation += speeds[rotationSpeed];
+            }
+            
+            // Draw jar wireframe FIRST (if enabled)
+            if (showWireframe) {
+                drawJarWireframe();
+            }
+            
+            // Draw stigmergic trails (persistent interaction traces)
+            drawStigmergicTrails();
+            
+            // Draw connection lines (flow graph) based on mode
+            if (showConnections !== 'never') {
+                drawConnectionLines();
+            }
+            
+            // Sort by depth
+            const sorted = [...wordParticles].sort((a, b) => {
+                const projA = project3D(a.x, a.y, a.z, rotation);
+                const projB = project3D(b.x, b.y, b.z, rotation);
+                return projA.depth - projB.depth;
+            });
+            
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            // Draw words
+            sorted.forEach(particle => {
+                const proj = project3D(particle.x, particle.y, particle.z, rotation);
+                
+                // Skip if behind viewer
+                if (proj.depth < -0.3) return;
+                
+                // Calculate opacity
+                const alpha = Math.min(1.0, proj.opacity * particle.opacity * 1.5);
+                if (alpha < 0.1) return;
+                
+                // Calculate size - smaller for mobile
+                const baseFontSize = 11;
+                const fontSize = baseFontSize * proj.size * particle.scale;
+                ctx.font = `bold ${Math.round(fontSize)}px Monaco`;
+                
+                // Brighten colors
+                const brightR = Math.min(255, particle.r * 0.3 + 200);
+                const brightG = Math.min(255, particle.g * 0.3 + 200);
+                const brightB = Math.min(255, particle.b * 0.3 + 220);
+                
+                // Glow effect
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = `rgba(${brightR}, ${brightG}, ${brightB}, 0.7)`;
+                
+                // Subtle outline
+                ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * 0.6})`;
+                ctx.lineWidth = 1;
+                ctx.strokeText(particle.word, proj.screenX, proj.screenY);
+                
+                // Fill
+                ctx.fillStyle = `rgba(${brightR}, ${brightG}, ${brightB}, ${alpha})`;
+                ctx.fillText(particle.word, proj.screenX, proj.screenY);
+                
+                ctx.shadowBlur = 0;
+                
+                // Firing animation
+                if (particle.firing) {
+                    const elapsed = Date.now() - particle.firingTime;
+                    const progress = elapsed / 300;
+                    
+                    if (progress < 1) {
+                        particle.scale = 1 + Math.sin(progress * Math.PI) * 0.3;
+                        particle.opacity = 0.8 + Math.sin(progress * Math.PI) * 0.2;
+                    } else {
+                        particle.scale = 1.0;
+                        particle.opacity = 0.8;
+                        particle.firing = false;
+                    }
+                }
+            });
+        }
+        
+        // Mouse events
+        function onMouseDown(e) {
+            isDragging = true;
+            lastMouseX = e.clientX;
+        }
+        
+        function onMouseMove(e) {
+            if (isDragging) {
+                const deltaX = e.clientX - lastMouseX;
+                rotation += deltaX * 0.01;
+                lastMouseX = e.clientX;
+            }
+        }
+        
+        function onMouseUp() {
+            isDragging = false;
+        }
+        
+        function onClick(e) {
+            initAudio();
+            
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            
+            // Find clicked word
+            let clickedWord = null;
+            let minDist = 30;
+            
+            wordParticles.forEach(particle => {
+                const proj = project3D(particle.x, particle.y, particle.z, rotation);
+                if (proj.depth < -0.3) return;
+                
+                const dist = Math.sqrt(
+                    Math.pow(mouseX - proj.screenX, 2) + 
+                    Math.pow(mouseY - proj.screenY, 2)
+                );
+                
+                if (dist < minDist) {
+                    minDist = dist;
+                    clickedWord = particle;
+                }
+            });
+            
+            if (clickedWord) {
+                fireNeuron(clickedWord);
+                
+                // Add persistent click trace
+                clickTraces.push({
+                    x: clickedWord.x,
+                    y: clickedWord.y,
+                    z: clickedWord.z,
+                    age: 0
+                });
+            }
+        }
+        
+        function fireNeuron(particle) {
+            // Audio based on brightness
+            const freq = particle.brightness > 150 ? 440 : particle.brightness > 100 ? 523 : 349;
+            playTone(freq, 0.03, 0.04);
+            
+            // Visual firing
+            particle.firing = true;
+            particle.firingTime = Date.now();
+            
+            // Leave stigmergic trail at firing location
+            stigmergicTrails.push({
+                x: particle.x,
+                y: particle.y,
+                z: particle.z,
+                opacity: 1.0
+            });
+            
+            // Propagate to nearby words
+            setTimeout(() => {
+                propagateFire(particle);
+            }, 50);
+        }
+        
+        function propagateFire(startParticle) {
+            const neighbors = wordParticles.filter(p => {
+                const dist = Math.sqrt(
+                    Math.pow(p.x - startParticle.x, 2) +
+                    Math.pow(p.y - startParticle.y, 2) +
+                    Math.pow(p.z - startParticle.z, 2)
+                );
+                return dist < 0.2 && p !== startParticle; // Slightly larger radius
+            });
+            
+            neighbors.forEach((neighbor, i) => {
+                setTimeout(() => {
+                    neighbor.firing = true;
+                    neighbor.firingTime = Date.now();
+                    playTone(220, 0.015, 0.02);
+                    
+                    // Create connection line for flow visualization
+                    activeConnections.push({
+                        from: startParticle,
+                        to: neighbor,
+                        age: 0
+                    });
+                }, i * 50);
+            });
+        }
+        
+        function onWheel(e) {
+            e.preventDefault();
+            scale += e.deltaY * -0.001;
+            scale = Math.max(0.5, Math.min(3.0, scale));
+        }
+        
+        // Touch events
+        function onTouchStart(e) {
+            e.preventDefault();
+            if (e.touches.length === 1) {
+                isDragging = true;
+                lastMouseX = e.touches[0].clientX;
+            }
+        }
+        
+        function onTouchMove(e) {
+            e.preventDefault();
+            if (isDragging && e.touches.length === 1) {
+                const deltaX = e.touches[0].clientX - lastMouseX;
+                rotation += deltaX * 0.01;
+                lastMouseX = e.touches[0].clientX;
+            }
+        }
+        
+        function onTouchEnd(e) {
+            e.preventDefault();
+            isDragging = false;
+        }
+        
+        // Initialize
+        init();
+    </script>
+</body>
+</html>

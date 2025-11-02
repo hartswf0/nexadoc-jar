@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PSEUDO-JAR - 2D Canvas Fake 3D (nd-09)</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: #0a0a0a; 
+            color: #e0e0e0; 
+            font-family: 'Monaco', monospace;
+            overflow: hidden;
+        }
+        
+        #canvas { 
+            display: block; 
+            cursor: grab;
+        }
+        
+        #canvas:active {
+            cursor: grabbing;
+        }
+        
+        /* Genetic Badge */
+        .badge {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(10,10,10,0.95);
+            border: 1px solid #44ff44;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 9px;
+            text-align: center;
+            z-index: 100;
+            pointer-events: none;
+        }
+        
+        .badge-title {
+            color: #44ff44;
+            font-weight: bold;
+            margin-bottom: 6px;
+        }
+        
+        .badge-formula {
+            color: #888;
+            font-size: 8px;
+            margin-bottom: 6px;
+        }
+        
+        .badge-traits {
+            color: #666;
+            font-size: 7px;
+            border-top: 1px solid #333;
+            padding-top: 6px;
+        }
+        
+        /* Controls */
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10,10,10,0.95);
+            border: 1px solid #44ff44;
+            padding: 12px 20px;
+            border-radius: 12px;
+            font-size: 10px;
+            text-align: center;
+            z-index: 100;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <!-- Genetic Badge -->
+    <div class="badge">
+        <div class="badge-title">PSEUDO-JAR (nd-09)</div>
+        <div class="badge-formula">
+            nd-02 × nd-05 × Canvas2D
+        </div>
+        <div class="badge-traits">
+            FAKE 3D • NO WEBGL<br>
+            DRAG TO ROTATE • CLICK TO FIRE
+        </div>
+    </div>
+    
+    <!-- Controls -->
+    <div class="controls">
+        DRAG TO ROTATE JAR • CLICK TEXT TO FIRE NEURONS • SCROLL TO ZOOM
+    </div>
+
+    <script>
+        // PSEUDO-JAR ORGANISM - 2D Canvas Fake 3D
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width, height, centerX, centerY;
+        let rotation = 0;
+        let scale = 1.0;
+        let isDragging = false;
+        let lastMouseX = 0;
+        
+        // Jar properties
+        const jarRadius = 250;
+        const jarHeight = 550; // Taller for dense text
+        
+        // Text bands data
+        const textBands = [];
+        
+        // Audio system (from nd-02)
+        let audioContext;
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+        
+        function playTone(frequency, duration, volume = 0.03) {
+            if (!audioContext) return;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.frequency.value = frequency;
+            gain.gain.value = volume;
+            osc.start();
+            osc.stop(audioContext.currentTime + duration);
+        }
+        
+        // Initialize
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+            
+            // Mouse events
+            canvas.addEventListener('mousedown', onMouseDown);
+            canvas.addEventListener('mousemove', onMouseMove);
+            canvas.addEventListener('mouseup', onMouseUp);
+            canvas.addEventListener('click', onClick);
+            canvas.addEventListener('wheel', onWheel);
+            
+            // Touch events
+            canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+            canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+            canvas.addEventListener('touchend', onTouchEnd);
+            
+            // Create text bands
+            createTextBands();
+            
+            // Start animation
+            animate();
+            
+            console.log('%c🏺 PSEUDO-JAR BORN', 'font-size: 16px; color: #44ff44; font-weight: bold;');
+            console.log('Parents: nd-02 (audio) × nd-05 (neural) × Canvas2D (fake 3D)');
+            console.log('Features: 2D canvas, pseudo-3D projection, no WebGL required');
+        }
+        
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            centerX = width / 2;
+            centerY = height / 2;
+        }
+        
+        function createTextBands() {
+            const data = [
+                { type: 'essay', text: 'The earliest examples of ekphrastic poetry are not it seems', color: '#ff4444' },
+                { type: 'poem', text: 'principally focused on painting but on utilitarian objects', color: '#44ff44' },
+                { type: 'prompt', text: 'that happen to have ornamental or symbolic representations', color: '#4444ff' },
+                { type: 'essay', text: 'attached to them like shields cups vessels pottery', color: '#ff4444' },
+                { type: 'poem', text: 'I placed a jar in Tennessee', color: '#44ff44' },
+                { type: 'prompt', text: 'And round it was upon a hill', color: '#4444ff' },
+                { type: 'essay', text: 'It made the slovenly wilderness', color: '#ff4444' },
+                { type: 'poem', text: 'surround that hill with tangled vines', color: '#44ff44' },
+                { type: 'prompt', text: 'The wilderness rose up to it', color: '#4444ff' },
+                { type: 'essay', text: 'and sprawled around no longer wild', color: '#ff4444' },
+                { type: 'poem', text: 'The jar was round upon the ground', color: '#44ff44' },
+                { type: 'prompt', text: 'and tall and of a port in air', color: '#4444ff' },
+                { type: 'essay', text: 'It took dominion everywhere', color: '#ff4444' },
+                { type: 'poem', text: 'The jar was gray and bare', color: '#44ff44' },
+                { type: 'prompt', text: 'It did not give of bird or bush', color: '#4444ff' },
+                { type: 'essay', text: 'Like nothing else in Tennessee', color: '#ff4444' },
+                { type: 'poem', text: 'Words curve around the cylindrical surface', color: '#44ff44' },
+                { type: 'prompt', text: 'wrapping in horizontal bands that spiral', color: '#4444ff' },
+                { type: 'essay', text: 'through three dimensional space creating depth', color: '#ff4444' },
+                { type: 'poem', text: 'and perspective as they rotate with the jar', color: '#44ff44' },
+                { type: 'prompt', text: 'Each line a different color red green blue', color: '#4444ff' },
+                { type: 'essay', text: 'jumbled together like a typographic cylinder', color: '#ff4444' },
+                { type: 'poem', text: 'Dense text wraps continuously around', color: '#44ff44' },
+                { type: 'prompt', text: 'creating a solid block of language', color: '#4444ff' },
+                { type: 'essay', text: 'visible from all angles as you spin', color: '#ff4444' },
+                { type: 'poem', text: 'the jar revealing new words constantly', color: '#44ff44' },
+                { type: 'prompt', text: 'Neural firing propagates through bands', color: '#4444ff' },
+                { type: 'essay', text: 'lighting up neighborhoods of meaning', color: '#ff4444' },
+                { type: 'poem', text: 'as neurons activate across the surface', color: '#44ff44' },
+                { type: 'prompt', text: 'of this textual container holding memory', color: '#4444ff' }
+            ];
+            
+            // Calculate total angles needed for all bands
+            let currentAngle = 0;
+            
+            data.forEach((item, bandIndex) => {
+                // Each band gets its own Y position (stacked vertically)
+                // Very tight spacing for solid block effect
+                const y = -0.48 + (bandIndex * 0.032); // Super tight: 0.032 for 30 bands
+                const words = item.text.split(' ');
+                
+                // Calculate angle spacing (words wrap around multiple times if needed)
+                const totalCircumference = Math.PI * 2; // Full circle
+                const anglePerWord = totalCircumference / words.length;
+                
+                words.forEach((word, wordIndex) => {
+                    // Distribute words evenly around the full circle
+                    const angle = wordIndex * anglePerWord;
+                    
+                    textBands.push({
+                        word,
+                        angle,
+                        y,
+                        bandIndex,
+                        wordIndex,
+                        color: item.color,
+                        type: item.type,
+                        scale: 1.0,
+                        opacity: 0.8,
+                        firing: false,
+                        firingTime: 0
+                    });
+                });
+            });
+        }
+        
+        // Pseudo-3D projection
+        function project3D(angle, y, rotationOffset) {
+            const a = angle + rotationOffset;
+            const x = Math.cos(a) * jarRadius;
+            const z = Math.sin(a) * jarRadius;
+            const screenY = centerY + (y * jarHeight * scale);
+            
+            // Enhanced perspective for more dramatic depth
+            const perspectiveFactor = 800;
+            const perspective = perspectiveFactor / (perspectiveFactor + z);
+            const screenX = centerX + x * scale * perspective;
+            const depth = z;
+            const size = scale * perspective;
+            
+            // Better opacity calculation - fade more dramatically
+            const normalizedZ = (z + jarRadius) / (jarRadius * 2); // 0 to 1
+            const opacity = Math.pow(normalizedZ, 0.7); // Curve the fade
+            
+            return { screenX, screenY, depth, size, opacity };
+        }
+        
+        // Draw jar outline
+        function drawJar() {
+            ctx.strokeStyle = 'rgba(68, 255, 68, 0.15)';
+            ctx.lineWidth = 1;
+            
+            // Top ellipse
+            ctx.beginPath();
+            const topY = centerY - jarHeight * scale / 2;
+            const bottomY = centerY + jarHeight * scale / 2;
+            ctx.ellipse(centerX, topY, jarRadius * scale, jarRadius * scale * 0.3, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // Bottom ellipse
+            ctx.beginPath();
+            ctx.ellipse(centerX, bottomY, jarRadius * scale, jarRadius * scale * 0.3, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // Side lines
+            ctx.beginPath();
+            ctx.moveTo(centerX - jarRadius * scale, topY);
+            ctx.lineTo(centerX - jarRadius * scale, bottomY);
+            ctx.moveTo(centerX + jarRadius * scale, topY);
+            ctx.lineTo(centerX + jarRadius * scale, bottomY);
+            ctx.stroke();
+            
+            // Band guide lines (show where text wraps)
+            ctx.strokeStyle = 'rgba(68, 255, 68, 0.05)';
+            for (let i = 0; i < 30; i++) {
+                const y = -0.48 + (i * 0.032);
+                const bandY = centerY + (y * jarHeight * scale);
+                ctx.beginPath();
+                ctx.ellipse(centerX, bandY, jarRadius * scale, jarRadius * scale * 0.1, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+        
+        // Draw text with depth sorting
+        function drawText() {
+            // Sort by depth (back to front)
+            const sorted = [...textBands].sort((a, b) => {
+                const projA = project3D(a.angle, a.y, rotation);
+                const projB = project3D(b.angle, b.y, rotation);
+                return projA.depth - projB.depth;
+            });
+            
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            sorted.forEach(item => {
+                const proj = project3D(item.angle, item.y, rotation);
+                
+                // Fade words on back side
+                if (proj.depth < 0) return; // Don't draw back side
+                
+                // Calculate final opacity
+                const baseOpacity = proj.opacity * 0.85;
+                const alpha = baseOpacity * item.opacity;
+                
+                // Calculate final size - smaller for dense packing
+                const baseFontSize = 15;
+                const fontSize = baseFontSize * proj.size * item.scale;
+                ctx.font = `${Math.round(fontSize)}px Monaco`;
+                
+                // Draw text
+                ctx.fillStyle = item.color.replace(')', `, ${alpha})`).replace('rgb', 'rgba');
+                ctx.fillText(item.word, proj.screenX, proj.screenY);
+                
+                // Update firing animation
+                if (item.firing) {
+                    const elapsed = Date.now() - item.firingTime;
+                    const progress = elapsed / 300; // 300ms animation
+                    
+                    if (progress < 1) {
+                        // Scale pulse
+                        item.scale = 1 + Math.sin(progress * Math.PI) * 0.3;
+                        item.opacity = 0.8 + Math.sin(progress * Math.PI) * 0.2;
+                    } else {
+                        item.scale = 1.0;
+                        item.opacity = 0.8;
+                        item.firing = false;
+                    }
+                }
+            });
+        }
+        
+        // Render loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Clear
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillRect(0, 0, width, height);
+            
+            // Auto-rotate slightly
+            if (!isDragging) {
+                rotation += 0.002;
+            }
+            
+            // Draw jar
+            drawJar();
+            
+            // Draw text
+            drawText();
+        }
+        
+        // Mouse events
+        function onMouseDown(e) {
+            isDragging = true;
+            lastMouseX = e.clientX;
+        }
+        
+        function onMouseMove(e) {
+            if (isDragging) {
+                const deltaX = e.clientX - lastMouseX;
+                rotation += deltaX * 0.01;
+                lastMouseX = e.clientX;
+            }
+        }
+        
+        function onMouseUp() {
+            isDragging = false;
+        }
+        
+        function onClick(e) {
+            initAudio();
+            
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            
+            // Find clicked word
+            let clickedWord = null;
+            let minDist = 30; // Hit radius
+            
+            textBands.forEach(item => {
+                const proj = project3D(item.angle, item.y, rotation);
+                if (proj.depth < 0) return; // Skip back side
+                
+                const dist = Math.sqrt(
+                    Math.pow(mouseX - proj.screenX, 2) + 
+                    Math.pow(mouseY - proj.screenY, 2)
+                );
+                
+                if (dist < minDist) {
+                    minDist = dist;
+                    clickedWord = item;
+                }
+            });
+            
+            if (clickedWord) {
+                fireNeuron(clickedWord);
+            }
+        }
+        
+        function fireNeuron(item) {
+            // Audio feedback
+            const freq = item.type === 'essay' ? 440 : item.type === 'poem' ? 523 : 349;
+            playTone(freq, 0.03, 0.04);
+            
+            // Visual firing
+            item.firing = true;
+            item.firingTime = Date.now();
+            
+            // Propagate to neighbors in same band
+            setTimeout(() => {
+                propagateFire(item);
+            }, 50);
+        }
+        
+        function propagateFire(startItem) {
+            const neighbors = textBands.filter(item => 
+                item.bandIndex === startItem.bandIndex && 
+                item !== startItem
+            );
+            
+            neighbors.forEach((neighbor, i) => {
+                setTimeout(() => {
+                    neighbor.firing = true;
+                    neighbor.firingTime = Date.now();
+                    playTone(220, 0.015, 0.02);
+                }, i * 50);
+            });
+        }
+        
+        function onWheel(e) {
+            e.preventDefault();
+            scale += e.deltaY * -0.001;
+            scale = Math.max(0.5, Math.min(2.0, scale));
+        }
+        
+        // Touch events
+        function onTouchStart(e) {
+            e.preventDefault();
+            if (e.touches.length === 1) {
+                isDragging = true;
+                lastMouseX = e.touches[0].clientX;
+            }
+        }
+        
+        function onTouchMove(e) {
+            e.preventDefault();
+            if (isDragging && e.touches.length === 1) {
+                const deltaX = e.touches[0].clientX - lastMouseX;
+                rotation += deltaX * 0.01;
+                lastMouseX = e.touches[0].clientX;
+            }
+        }
+        
+        function onTouchEnd(e) {
+            e.preventDefault();
+            isDragging = false;
+        }
+        
+        // Initialize
+        init();
+    </script>
+</body>
+</html>

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XANADOC ⇄ NN — Dual View (Scroll × Flow)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root{ --bg:#000; --ink:#ccc; --mut:#777; --line:#222; --essay:#ff4444; --poem:#44ff44; --prompt:#4444ff; --image:#ffff44; }
+    body{ font-family: "Courier New", monospace; background: var(--bg); color: var(--ink); overflow: hidden; }
+
+    /* VIEW TOGGLE */
+    .view-toggle{ position: fixed; top: 16px; left: 16px; z-index: 2000; display: flex; gap: 8px; background: rgba(10,10,10,.95); padding: 8px; border-radius: 8px; border: 1px solid var(--line); }
+    .view-btn{ padding: 10px 20px; background: transparent; color: #666; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: 11px; letter-spacing: .1em; transition: .2s; }
+    .view-btn:hover{ color: #999; border-color: #555; }
+    .view-btn.active{ background: #1a1a1a; color: #fff; border-color: #666; }
+
+    /* SCROLL VIEW */
+    .scroll-view{ position: absolute; inset: 0; opacity: 1; transition: opacity .25s; pointer-events: auto; }
+    .scroll-view.hidden{ opacity: 0; pointer-events: none; }
+    .scroll-container{ display: flex; height: 100vh; overflow-x: auto; overflow-y: hidden; scroll-behavior: smooth; background: #000; }
+    .column{ min-width: 450px; width: 450px; height: 100vh; border-right: 1px solid var(--line); background:#000; display:flex; flex-direction:column; flex-shrink:0; position:relative; }
+    .column-header{ height: 60px; display:flex; align-items:center; justify-content:space-between; padding:0 24px; border-bottom:1px solid var(--line); background:#0a0a0a; }
+    .column-title{ font-size:10px; letter-spacing:.15em; color:#666; }
+    .column-marker{ width: 8px; height: 8px; border-radius: 50%; }
+    .column[data-type="essay"] .column-marker{ background: var(--essay); }
+    .column[data-type="poem"] .column-marker{ background: var(--poem); }
+    .column[data-type="prompt"] .column-marker{ background: var(--prompt); }
+    .column[data-type="image"] .column-marker{ background: var(--image); }
+    .column-content{ flex:1; overflow-y:auto; overflow-x:hidden; padding: 32px 24px; }
+
+    .unit{ margin-bottom: 24px; padding: 20px; background:#0a0a0a; border-left:3px solid transparent; border-radius:4px; cursor:pointer; transition:.2s; position:relative; }
+    .unit:hover{ background:#111; padding-left:24px; }
+    .unit.active{ background:#141414; padding-left:24px; }
+    .column[data-type="essay"] .unit.active{ border-left-color: var(--essay); }
+    .column[data-type="poem"] .unit.active{ border-left-color: var(--poem); }
+    .column[data-type="prompt"] .unit.active{ border-left-color: var(--prompt); }
+    .column[data-type="image"] .unit.active{ border-left-color: var(--image); }
+    .unit-id{ font-size: 9px; color:#666; margin-bottom:12px; letter-spacing:.1em; font-weight:bold; }
+    .unit-text{ color:#999; line-height:1.8; font-size:12px; }
+    .poem-line{ padding:6px 0 6px 32px; position:relative; }
+    .poem-line::before{ content: attr(data-num); position:absolute; left:0; color:#444; font-size:9px; width:24px; text-align:right; }
+    .prompt-q{ font-size:10px; color:#888; margin-bottom:8px; font-weight:bold; text-transform:uppercase; letter-spacing:.05em; }
+    .prompt-a{ color:#999; }
+    .origin-marker{ position:absolute; top:12px; right:12px; font-size:8px; color:#666; background:#000; padding:4px 8px; border:1px solid #222; letter-spacing:.1em; }
+    .barrel{ width:100%; aspect-ratio:1; background:#0a0a0a; margin-bottom:16px; display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden; border:1px solid #222; }
+    .barrel::before, .barrel::after{ content:''; position:absolute; background:#1a1a1a; }
+    .barrel::before{ width:1px; height:100%; left:50%; }
+    .barrel::after{ width:100%; height:1px; top:50%; }
+    .barrel-label{ position:relative; z-index:1; font-size:9px; color:#555; text-align:center; }
+    .image-prompt{ font-size:10px; color:#888; line-height:1.6; margin-top:8px; }
+
+    /* FLOW VIEW */
+    .flow-view{ position:absolute; inset:0; opacity:0; pointer-events:none; transition:opacity .25s; background:#0a0a0a; }
+    .flow-view.active{ opacity:1; pointer-events:auto; }
+    .viewport{ width:100%; height:100%; position:relative; overflow:hidden; }
+    .canvas-layer{ position:absolute; width:8000px; height:4000px; top:50%; left:50%; transform-origin:center; transition: transform .2s cubic-bezier(.4,0,.2,1); pointer-events:none; }
+    .blob-node{ position:absolute; cursor:pointer; transition:.25s; pointer-events:auto; filter: drop-shadow(0 6px 20px rgba(0,0,0,.5)); }
+    .blob-node:hover{ filter: drop-shadow(0 10px 30px rgba(0,0,0,.7)); transform:scale(1.03); z-index:50; }
+    .blob-node.active{ filter: drop-shadow(0 15px 40px rgba(255,255,255,.3)); transform:scale(1.05); z-index:100; }
+    .blob-svg{ position:absolute; inset:0; width:100%; height:100%; }
+    .blob-content{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:24px; width:85%; max-height:85%; overflow:hidden; text-align:left; }
+    .blob-title{ font-size:16px; font-weight:bold; margin-bottom:6px; text-transform:uppercase; letter-spacing:.1em; }
+    .blob-id{ font-size:9px; opacity:.7; margin-bottom:12px; letter-spacing:.05em; }
+    .blob-text{ font-size:11px; line-height:1.7; opacity:.9; }
+    .flow-svg{ position:absolute; inset:0; pointer-events:none; z-index:1; }
+    .flow-path{ fill:none; stroke-width:2; stroke-linecap:round; opacity:.4; transition:.25s; }
+    .flow-path.active{ opacity:1; stroke-width:4; filter: drop-shadow(0 0 10px currentColor); }
+    .flow-label{ font-size:9px; fill:#999; font-weight:bold; letter-spacing:.05em; opacity:.6; }
+
+    /* Controls */
+    .controls{ position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; background: rgba(10,10,10,.95); padding: 12px 20px; border-radius: 50px; border:1px solid var(--line); z-index: 1200; }
+    .control-btn{ width:36px; height:36px; border:1px solid var(--line); background:transparent; color:#999; border-radius:50%; font-size:16px; cursor:pointer; transition:.2s; display:flex; align-items:center; justify-content:center; font-weight:bold; }
+    .control-btn:hover{ background:#1a1a1a; color:#fff; border-color:#666; }
+    .zoom-level{ display:flex; align-items:center; font-size:11px; color:#666; min-width:60px; justify-content:center; font-weight:bold; }
+
+    /* Info Panel */
+    .info-panel{ position: fixed; left:0; right:0; bottom:0; background: rgba(0,0,0,.98); color:white; padding:24px; transform: translateY(100%); transition: transform .35s cubic-bezier(.4,0,.2,1); z-index:1100; max-height: 52vh; overflow-y:auto; border-top:1px solid var(--line); }
+    .info-panel.visible{ transform: translateY(0); }
+    .info-close{ position:absolute; top:16px; right:16px; background:#1a1a1a; border:1px solid #333; color:white; font-size:20px; cursor:pointer; width:32px; height:32px; border-radius:50%; transition:.2s; display:flex; align-items:center; justify-content:center; }
+    .info-close:hover{ background:#2a2a2a; transform: rotate(90deg); }
+    .info-header{ font-size:10px; color:#666; margin-bottom:8px; text-transform:uppercase; letter-spacing:.1em; }
+    .info-title{ font-size:18px; font-weight:bold; margin-bottom:16px; }
+    .info-content{ font-size:13px; line-height:1.8; color:#ccc; }
+
+    ::-webkit-scrollbar{ width:6px; height:6px; }
+    ::-webkit-scrollbar-thumb{ background:#333; border-radius:3px; }
+    ::-webkit-scrollbar-track{ background:#000; }
+  </style>
+</head>
+<body>
+  <div class="view-toggle">
+    <button class="view-btn active" data-v="scroll">SCROLL</button>
+    <button class="view-btn" data-v="flow">FLOW</button>
+  </div>
+
+  <!-- Scroll View -->
+  <div class="scroll-view" id="scrollView">
+    <div class="scroll-container" id="scrollContainer">
+      <div class="column" data-type="essay" data-index="0">
+        <div class="column-header"><div class="column-title">ESSAY</div><div class="column-marker"></div></div>
+        <div class="column-content" id="essay-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Flow View -->
+  <div class="flow-view" id="flowView">
+    <div class="viewport" id="viewport">
+      <svg class="flow-svg" id="flowSvg" width="8000" height="4000"></svg>
+      <div class="canvas-layer" id="canvasLayer"></div>
+    </div>
+  </div>
+
+  <!-- Info Panel -->
+  <div class="info-panel" id="infoPanel">
+    <button class="info-close" id="infoClose">×</button>
+    <div class="info-header" id="infoHeader"></div>
+    <div class="info-title" id="infoTitle"></div>
+    <div class="info-content" id="infoContent"></div>
+  </div>
+
+  <!-- Flow Controls -->
+  <div class="controls" id="controls" style="display:none">
+    <button class="control-btn" id="zoomOut">−</button>
+    <div class="zoom-level" id="zoomLevel">100%</div>
+    <button class="control-btn" id="zoomIn">+</button>
+    <button class="control-btn" id="resetView">⊙</button>
+  </div>
+
+<script>
+// --------------------------- DATA ---------------------------
+const corpus = {
+  essay: [
+    { id:'E21', text:'The earliest examples of ekphrastic poetry are not principally focused on painting, but on utilitarian objects with ornamental or symbolic representations.' },
+    { id:'E22', text:'Begin with Wallace Stevens\'s "Anecdote of a Jar"—a late, pure example of ekphrasis.' },
+    { id:'E23', text:'The poem is an allegory and critique of its own generic identity, almost a parody of the classical ekphrastic object.' },
+    { id:'E24', text:'The jar is a charged form—an idol or fetish that appropriates consciousness.' }
+  ],
+  poem: [
+    { id:'L01', num:1, text:'I placed a jar in Tennessee,' },
+    { id:'L02', num:2, text:'And round it was, upon a hill.' },
+    { id:'L03', num:3, text:'It made the slovenly wilderness' },
+    { id:'L04', num:4, text:'Surround that hill.' },
+    { id:'L05', num:5, text:'The wilderness rose up to it,' },
+    { id:'L06', num:6, text:'And sprawled around, no longer wild.' },
+    { id:'L07', num:7, text:'The jar was round upon the ground' },
+    { id:'L08', num:8, text:'And tall and of a port in air.' }
+  ]
+};
+function generatePrompts(lineId){
+  return [
+    { id:`P${lineId}A`, origin:lineId, q:'syntactic ambiguity', a:'"Round it was": jar-round vs around-it; grammar mirrors form.' },
+    { id:`P${lineId}B`, origin:lineId, q:'human agency vanishing', a:'"I placed" appears once—artifact as colonial ordering.' }
+  ];
+}
+function generateImages(pid){
+  return [
+    { id:`I${pid}1`, origin:pid, prompt:'stoneware jar on hilltop; minimal documentary frame' },
+    { id:`I${pid}2`, origin:pid, prompt:'geometric circle ordering organic landscape; suprematist cut' }
+  ];
+}
+
+// ------------------------ SCROLL VIEW -----------------------
+const state = { view:'scroll', columns:['essay'], active:{}, idx:0 };
+function createUnit(id, html){ const d=document.createElement('div'); d.className='unit'; d.dataset.id=id; d.innerHTML=html; return d; }
+function initEssay(){ const c=document.getElementById('essay-content'); c.innerHTML=''; corpus.essay.forEach(item=>{ const u=createUnit(item.id, `<div class="unit-id">${item.id}</div><div class="unit-text">${item.text}</div>`); u.addEventListener('click', ()=>selectEssay(item.id)); c.appendChild(u); }); }
+function setActive(type,id){ document.querySelectorAll(`[data-type="${type}"] .unit`).forEach(u=>u.classList.remove('active')); const u=document.querySelector(`[data-type="${type}"] [data-id="${id}"]`); if(u) u.classList.add('active'); state.active[type]=id; highlightNode(`${type}:${id}`); }
+function addColumn(type,title,units){ state.idx++; state.columns.push(type); const col=document.createElement('div'); col.className='column'; col.dataset.type=type; col.dataset.index=state.idx; col.innerHTML=`<div class="column-header"><div class="column-title">${title}</div><div class="column-marker"></div></div><div class="column-content"></div>`; const content=col.querySelector('.column-content'); units.forEach(u=>content.appendChild(u)); const container=document.getElementById('scrollContainer'); container.appendChild(col); setTimeout(()=>{ container.scrollLeft=container.scrollWidth; },30); }
+function removeAfter(type){ const i=state.columns.indexOf(type); const rm=state.columns.slice(i+1); rm.forEach(t=>{ const el=document.querySelector(`[data-type="${t}"]`); if(el) el.remove(); }); state.columns=state.columns.slice(0,i+1); }
+function selectEssay(id){ setActive('essay',id); if(!state.columns.includes('poem')){ addColumn('poem','POEM', corpus.poem.map(l=>createUnit(l.id, `<div class="unit-id">${l.id}</div><div class="poem-line" data-num="${l.num}">${l.text}</div>`))); document.querySelectorAll('[data-type="poem"] .unit').forEach(u=>u.addEventListener('click',()=>selectPoem(u.dataset.id))); }}
+function selectPoem(id){ setActive('poem',id); const prompts=generatePrompts(id); removeAfter('poem'); addColumn('prompt','PROMPT', prompts.map(p=>createUnit(p.id, `<div class="unit-id">${p.id}</div><div class="origin-marker">← ${p.origin}</div><div class="prompt-q">${p.q}</div><div class="prompt-a">${p.a}</div>`))); document.querySelectorAll('[data-type="prompt"] .unit').forEach(u=>u.addEventListener('click',()=>selectPrompt(u.dataset.id))); }
+function selectPrompt(id){ setActive('prompt',id); const imgs=generateImages(id); removeAfter('prompt'); addColumn('image','IMAGE', imgs.map(img=>createUnit(img.id, `<div class="unit-id">${img.id}</div><div class="origin-marker">← ${img.origin}</div><div class="barrel"><div class="barrel-label">IMAGE<br>${img.id}</div></div><div class="image-prompt">${img.prompt}</div>`))); document.querySelectorAll('[data-type="image"] .unit').forEach(u=>u.addEventListener('click',()=>selectImage(u.dataset.id))); }
+function selectImage(id){ setActive('image',id); openInfo('Image Prompt', id, document.querySelector(`[data-type="image"] [data-id="${id}"] .image-prompt`).textContent || ''); }
+
+// ------------------------- FLOW VIEW ------------------------
+const typeColors = { essay:{ c:'#ff4444', bg:'#1a0808', t:'#ff8888' }, poem:{ c:'#44ff44', bg:'#081a08', t:'#88ff88' }, prompt:{ c:'#4444ff', bg:'#08081a', t:'#8888ff' }, image:{ c:'#ffff44', bg:'#1a1a08', t:'#ffff88' } };
+function generateBlobPath(w,h,complexity=14){ const pts=[]; const cx=w/2, cy=h/2, rx=w*.42, ry=h*.42; for(let i=0;i<complexity;i++){ const a=i/complexity*2*Math.PI; const v=.75+Math.random()*.5; pts.push([ cx+Math.cos(a)*rx*v, cy+Math.sin(a)*ry*v ]); } let p=`M ${pts[0][0]} ${pts[0][1]}`; for(let i=0;i<pts.length;i++){ const A=pts[i], B=pts[(i+1)%pts.length]; const cp1x=A[0]+(B[0]-A[0])*.5+(Math.random()-.5)*25; const cp1y=A[1]+(B[1]-A[1])*.5+(Math.random()-.5)*25; const cp2x=B[0]-(B[0]-A[0])*.3; const cp2y=B[1]-(B[1]-A[1])*.3; p += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${B[0]} ${B[1]}`; } return p+' Z'; }
+const flow = { zoom:.35, panX:-1500, panY:-900, nodes:[], links:[] };
+const layer = document.getElementById('canvasLayer');
+const svg = document.getElementById('flowSvg');
+function createBlobNode(type, id, x, y, w, h, content){ const node=document.createElement('div'); node.className='blob-node'; node.dataset.id=id; node.dataset.type=type; Object.assign(node.style,{ left:x+'px', top:y+'px', width:w+'px', height:h+'px' }); const colors=typeColors[type]; const path=generateBlobPath(w,h,16); node.innerHTML=`<svg class="blob-svg" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="grad-${id}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" style="stop-color:${colors.bg};stop-opacity:.95"/><stop offset="100%" style="stop-color:${colors.c};stop-opacity:.25"/></linearGradient></defs><path d="${path}" fill="url(#grad-${id})" stroke="${colors.c}" stroke-width="3"/></svg><div class="blob-content"><div class="blob-title" style="color:${colors.t}">${type.toUpperCase()}</div><div class="blob-id" style="color:${colors.t}">${id}</div><div class="blob-text" style="color:${colors.t}">${content.substring(0,160)}${content.length>160?'…':''}</div></div>`; node.addEventListener('click', (e)=>{ e.stopPropagation(); selectNode(id,type,content); }); return node; }
+function addFlowLink(fromId,toId,type){ const A=flow.nodes.find(n=>n.id===fromId), B=flow.nodes.find(n=>n.id===toId); if(!A||!B) return; const x1=A.x+A.w/2, y1=A.y+A.h/2, x2=B.x+B.w/2, y2=B.y+B.h/2; const dx=x2-x1, curve=Math.min(Math.abs(dx)*.4,200); const p=document.createElementNS('http://www.w3.org/2000/svg','path'); p.setAttribute('class','flow-path'); p.setAttribute('d',`M ${x1} ${y1} C ${x1+curve} ${y1}, ${x2-curve} ${y2}, ${x2} ${y2}`); p.setAttribute('stroke', typeColors[type].c); p.setAttribute('stroke-dasharray','10,5'); p.dataset.from=fromId; p.dataset.to=toId; svg.appendChild(p); flow.links.push(p); }
+function initFlow(){ layer.innerHTML=''; svg.innerHTML=''; flow.nodes=[]; flow.links=[]; let x=400, y=500; corpus.essay.forEach(e=>{ const w=360+Math.random()*80, h=300+Math.random()*60; const el=createBlobNode('essay', e.id, x, y, w, h, e.text); layer.appendChild(el); flow.nodes.push({ id:e.id, type:'essay', x, y, w, h }); y += h+80; }); // poem row
+ let px=1200; y=480; corpus.poem.forEach(p=>{ const w=300+Math.random()*60, h=230+Math.random()*40; const el=createBlobNode('poem', p.id, px, y, w, h, p.text); layer.appendChild(el); flow.nodes.push({ id:p.id, type:'poem', x:px, y, w, h }); y += h+60; }); // links (essay→poem)
+ corpus.poem.forEach(p=> addFlowLink('E21', p.id, 'poem')); // coarse example
+ // prompts/images anchors (sparse placeholders)
+ addFlowLink('L02','L04','poem'); addFlowLink('L03','L06','poem');
+ updateTransform(); }
+function updateTransform(){ layer.style.transform=`translate(${flow.panX}px, ${flow.panY}px) scale(${flow.zoom})`; svg.style.transform=layer.style.transform; document.getElementById('zoomLevel').textContent = Math.round(flow.zoom*100)+'%'; }
+function zoomIn(){ flow.zoom*=1.15; updateTransform(); }
+function zoomOut(){ flow.zoom/=1.15; updateTransform(); }
+function resetView(){ flow.zoom=.35; flow.panX=-1500; flow.panY=-900; updateTransform(); }
+// Drag-panning
+let dragging=false, last=null; document.getElementById('viewport').addEventListener('mousedown',e=>{ dragging=true; last={x:e.clientX,y:e.clientY}; }); window.addEventListener('mousemove',e=>{ if(!dragging) return; flow.panX += (e.clientX-last.x); flow.panY += (e.clientY-last.y); last={x:e.clientX,y:e.clientY}; updateTransform(); }); window.addEventListener('mouseup',()=> dragging=false);
+// Wheel zoom
+ document.getElementById('viewport').addEventListener('wheel',e=>{ e.preventDefault(); const s=Math.exp(-e.deltaY/600); flow.zoom*=s; updateTransform(); }, {passive:false});
+
+// Node selection
+function selectNode(id,type,content){ document.querySelectorAll('.blob-node').forEach(n=>n.classList.remove('active')); const el=[...document.querySelectorAll('.blob-node')].find(n=>n.dataset.id===id); if(el) el.classList.add('active'); // sync to scroll
+ const map={ essay:'essay', poem:'poem', prompt:'prompt', image:'image' }; const k=map[type]||'essay'; const target=document.querySelector(`[data-type="${k}"] [data-id="${id}"]`); if(target){ target.classList.add('active'); target.scrollIntoView({behavior:'smooth', block:'center', inline:'center'}); }
+ openInfo(type.toUpperCase(), id, content); }
+function highlightNode(key){ // key like "poem:L02"
+ const [type,id]=key.split(':'); selectNode(id, type, (corpus.poem.find(p=>p.id===id)||corpus.essay.find(e=>e.id===id)||{text:''}).text ); }
+
+// ---------------------- INFO PANEL -------------------------
+function openInfo(tag, id, content){ const p=document.getElementById('infoPanel'); document.getElementById('infoHeader').textContent = tag; document.getElementById('infoTitle').textContent = id; document.getElementById('infoContent').textContent = content; p.classList.add('visible'); }
+function closeInfo(){ document.getElementById('infoPanel').classList.remove('visible'); }
+ document.getElementById('infoClose').addEventListener('click', closeInfo);
+
+// ------------------------ TOGGLER --------------------------
+const scrollView = document.getElementById('scrollView');
+const flowView = document.getElementById('flowView');
+const btns = document.querySelectorAll('.view-btn');
+btns.forEach(b=> b.addEventListener('click', ()=>{
+  btns.forEach(x=>x.classList.remove('active')); b.classList.add('active');
+  if(b.dataset.v==='scroll'){ scrollView.classList.remove('hidden'); flowView.classList.remove('active'); document.getElementById('controls').style.display='none'; }
+  else { scrollView.classList.add('hidden'); flowView.classList.add('active'); document.getElementById('controls').style.display='flex'; }
+}));
+
+// Control buttons
+ document.getElementById('zoomIn').addEventListener('click', zoomIn);
+ document.getElementById('zoomOut').addEventListener('click', zoomOut);
+ document.getElementById('resetView').addEventListener('click', resetView);
+
+// ------------------------ INIT -----------------------------
+initEssay();
+initFlow();
+</script>
+</body>
+</html>

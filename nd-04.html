@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xanadoc Neural Flow</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #000;
+            color: #ccc;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        /* VIEW TOGGLE */
+        .view-toggle {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 2000;
+            display: flex;
+            gap: 8px;
+            background: rgba(10,10,10,0.95);
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid #333;
+        }
+
+        .view-btn {
+            padding: 10px 20px;
+            background: transparent;
+            color: #666;
+            border: 1px solid #333;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            letter-spacing: 0.1em;
+            transition: all 0.2s;
+        }
+
+        .view-btn:hover {
+            color: #999;
+            border-color: #555;
+        }
+
+        .view-btn.active {
+            background: #1a1a1a;
+            color: #fff;
+            border-color: #666;
+        }
+
+        /* SCROLL VIEW */
+        .scroll-view {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            opacity: 1;
+            transition: opacity 0.3s;
+            pointer-events: auto;
+        }
+
+        .scroll-view.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .scroll-container {
+            display: flex;
+            height: 100vh;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scroll-behavior: smooth;
+            background: #000;
+        }
+
+        .column {
+            min-width: 450px;
+            width: 450px;
+            height: 100vh;
+            border-right: 1px solid #222;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .column-header {
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            border-bottom: 1px solid #222;
+            background: #0a0a0a;
+            flex-shrink: 0;
+        }
+
+        .column-title {
+            font-size: 10px;
+            letter-spacing: 0.15em;
+            color: #666;
+        }
+
+        .column-marker {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .column[data-type="essay"] .column-marker { background: #ff4444; }
+        .column[data-type="poem"] .column-marker { background: #44ff44; }
+        .column[data-type="prompt"] .column-marker { background: #4444ff; }
+        .column[data-type="image"] .column-marker { background: #ffff44; }
+
+        .column-content {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 32px 24px;
+        }
+
+        .unit {
+            margin-bottom: 24px;
+            padding: 20px;
+            background: #0a0a0a;
+            border-left: 3px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+            border-radius: 4px;
+        }
+
+        .unit:hover {
+            background: #1a1a1a;
+            padding-left: 24px;
+        }
+
+        .unit.active {
+            background: #1a1a1a;
+            padding-left: 24px;
+        }
+
+        .column[data-type="essay"] .unit.active { border-left-color: #ff4444; }
+        .column[data-type="poem"] .unit.active { border-left-color: #44ff44; }
+        .column[data-type="prompt"] .unit.active { border-left-color: #4444ff; }
+        .column[data-type="image"] .unit.active { border-left-color: #ffff44; }
+
+        .unit-id {
+            font-size: 9px;
+            color: #666;
+            margin-bottom: 12px;
+            letter-spacing: 0.1em;
+            font-weight: bold;
+        }
+
+        .unit-text {
+            color: #999;
+            line-height: 1.8;
+            font-size: 12px;
+        }
+
+        .unit.active .unit-text {
+            color: #ccc;
+        }
+
+        .poem-line {
+            padding: 6px 0;
+            padding-left: 32px;
+            position: relative;
+        }
+
+        .poem-line::before {
+            content: attr(data-num);
+            position: absolute;
+            left: 0;
+            color: #444;
+            font-size: 9px;
+            width: 24px;
+            text-align: right;
+        }
+
+        .prompt-q {
+            font-size: 10px;
+            color: #888;
+            margin-bottom: 8px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .prompt-a {
+            color: #999;
+        }
+
+        .origin-marker {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            font-size: 8px;
+            color: #666;
+            background: #000;
+            padding: 4px 8px;
+            border: 1px solid #222;
+            letter-spacing: 0.1em;
+        }
+
+        .barrel {
+            width: 100%;
+            aspect-ratio: 1;
+            background: #0a0a0a;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid #222;
+        }
+
+        .barrel::before,
+        .barrel::after {
+            content: '';
+            position: absolute;
+            background: #1a1a1a;
+        }
+
+        .barrel::before {
+            width: 1px;
+            height: 100%;
+            left: 50%;
+        }
+
+        .barrel::after {
+            width: 100%;
+            height: 1px;
+            top: 50%;
+        }
+
+        .barrel-label {
+            position: relative;
+            z-index: 1;
+            font-size: 9px;
+            color: #555;
+            text-align: center;
+        }
+
+        .image-prompt {
+            font-size: 10px;
+            color: #888;
+            line-height: 1.6;
+            margin-top: 8px;
+        }
+
+        /* FLOW VIEW - Neural Network Style */
+        .flow-view {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            background: #000;
+        }
+
+        .flow-view.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .neural-canvas {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .neural-layer {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transform-origin: center;
+            transition: transform 0.2s ease-out;
+            will-change: transform;
+        }
+
+        /* Neuron nodes */
+        .neuron {
+            position: absolute;
+            cursor: pointer;
+            transition: transform 0.2s, filter 0.2s;
+            will-change: transform;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .neuron:hover {
+            transform: scale(1.1);
+            z-index: 50;
+        }
+
+        .neuron.active {
+            z-index: 100;
+            transform: scale(1.15);
+        }
+
+        .neuron.firing {
+            animation: neuronFire 0.8s ease-out;
+        }
+
+        @keyframes neuronFire {
+            0%, 100% { filter: drop-shadow(0 0 12px currentColor); }
+            50% { filter: drop-shadow(0 0 40px currentColor) drop-shadow(0 0 60px currentColor); }
+        }
+
+        .neuron-body {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+        }
+
+        .neuron-content {
+            position: relative;
+            width: 70%;
+            text-align: center;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        .neuron-label {
+            font-size: 16px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.2em;
+            margin-bottom: 6px;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.9);
+        }
+
+        .neuron-id {
+            font-size: 11px;
+            opacity: 0.9;
+            margin-bottom: 10px;
+            font-weight: bold;
+            text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+        }
+
+        .neuron-text {
+            font-size: 11px;
+            line-height: 1.6;
+            opacity: 0.85;
+            text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+            max-height: 80px;
+            overflow: hidden;
+        }
+
+        /* Axon connections - neural pathways */
+        .connections-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .axon {
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            opacity: 0.8;
+            transition: all 0.3s;
+        }
+
+        .axon.active {
+            stroke-width: 5;
+            opacity: 1;
+            filter: drop-shadow(0 0 10px currentColor);
+        }
+
+        .axon.firing {
+            animation: axonPulse 0.8s ease-out;
+        }
+
+        @keyframes axonPulse {
+            0% { stroke-width: 2; opacity: 0.8; }
+            50% { stroke-width: 6; opacity: 1; }
+            100% { stroke-width: 2; opacity: 0.8; }
+        }
+
+        /* Neurotransmitter particles */
+        .neurotransmitter {
+            r: 2.5;
+            opacity: 0;
+        }
+
+        .neurotransmitter.active {
+            animation: transmit 2s ease-in-out infinite;
+        }
+
+        @keyframes transmit {
+            0% { opacity: 0; r: 2.5; }
+            20% { opacity: 0.9; r: 3; }
+            80% { opacity: 0.9; r: 3; }
+            100% { opacity: 0; r: 2.5; }
+        }
+
+        /* Synapse endpoints */
+        .synapse {
+            fill: currentColor;
+            opacity: 0.9;
+        }
+
+        .synapse.active {
+            animation: synapseFire 0.8s ease-out;
+        }
+
+        @keyframes synapseFire {
+            0%, 100% { opacity: 0.9; r: 5; }
+            50% { opacity: 1; r: 9; }
+        }
+
+        /* Controls */
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 8px;
+            background: rgba(10,10,10,0.95);
+            padding: 12px 20px;
+            border-radius: 50px;
+            border: 1px solid #333;
+            z-index: 1000;
+        }
+
+        .control-btn {
+            width: 36px;
+            height: 36px;
+            border: 1px solid #333;
+            background: transparent;
+            color: #999;
+            border-radius: 50%;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        .control-btn:hover {
+            background: #1a1a1a;
+            color: #fff;
+            border-color: #666;
+        }
+
+        .zoom-level {
+            display: flex;
+            align-items: center;
+            font-size: 11px;
+            color: #666;
+            min-width: 60px;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        /* Info panel */
+        .info-panel {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(0,0,0,0.98);
+            color: white;
+            padding: 24px;
+            transform: translateY(100%);
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 999;
+            max-height: 50vh;
+            overflow-y: auto;
+            border-top: 1px solid #333;
+        }
+
+        .info-panel.visible {
+            transform: translateY(0);
+        }
+
+        .info-close {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .info-close:hover {
+            background: #2a2a2a;
+            transform: rotate(90deg);
+        }
+
+        .info-header {
+            font-size: 10px;
+            color: #666;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        .info-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 16px;
+        }
+
+        .info-content {
+            font-size: 13px;
+            line-height: 1.8;
+            color: #ccc;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #000;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+
+        /* Performance optimizations */
+        .neural-layer {
+            backface-visibility: hidden;
+            perspective: 1000px;
+        }
+
+        .neuron {
+            backface-visibility: hidden;
+        }
+    </style>
+</head>
+<body>
+    <!-- View Toggle -->
+    <div class="view-toggle">
+        <button class="view-btn active" id="scrollBtn">SCROLL</button>
+        <button class="view-btn" id="flowBtn">FLOW</button>
+    </div>
+
+    <!-- Scroll View -->
+    <div class="scroll-view" id="scrollView">
+        <div class="scroll-container" id="scrollContainer">
+            <div class="column" data-type="essay" data-index="0">
+                <div class="column-header">
+                    <div class="column-title">ESSAY</div>
+                    <div class="column-marker"></div>
+                </div>
+                <div class="column-content" id="essay-content"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Flow View -->
+    <div class="flow-view" id="flowView">
+        <div class="neural-canvas" id="neuralCanvas">
+            <svg class="connections-svg" id="connectionsSvg"></svg>
+            <div class="neural-layer" id="neuralLayer"></div>
+        </div>
+    </div>
+
+    <!-- Info Panel -->
+    <div class="info-panel" id="infoPanel">
+        <button class="info-close" onclick="closeInfo()">×</button>
+        <div class="info-header" id="infoHeader"></div>
+        <div class="info-title" id="infoTitle"></div>
+        <div class="info-content" id="infoContent"></div>
+    </div>
+
+    <!-- Controls (for Flow View) -->
+    <div class="controls" id="controls" style="display: none;">
+        <button class="control-btn" onclick="zoomOut()">−</button>
+        <div class="zoom-level" id="zoomLevel">100%</div>
+        <button class="control-btn" onclick="zoomIn()">+</button>
+        <button class="control-btn" onclick="resetView()">⊙</button>
+    </div>
+
+    <script>
+        const state = {
+            view: 'scroll',
+            columns: ['essay'],
+            activeSelections: {},
+            columnIndex: 0,
+            zoom: 1,
+            panX: 0,
+            panY: 0,
+            isDragging: false,
+            neurons: [],
+            connections: []
+        };
+
+        const corpus = {
+            essay: [
+                {
+                    id: 'E21',
+                    text: 'The earliest examples of ekphrastic poetry are not principally focused on painting, but on utilitarian objects that happen to have ornamental or symbolic visual representations attached to them.'
+                },
+                {
+                    id: 'E22',
+                    text: 'I\'d like to begin with Wallace Stevens\'s "Anecdote of a Jar" - a very late and pure example of ekphrastic poetry.'
+                },
+                {
+                    id: 'E23',
+                    text: 'Stevens\'s poem provides an allegory and a critique of its own generic identity and might almost be seen as a parody of the classical ekphrastic object.'
+                },
+                {
+                    id: 'E24',
+                    text: 'The jar is no "mere" object, but a highly charged form - a kind of idol or fetish that has appropriated human consciousness.'
+                }
+            ],
+            poem: [
+                { id: 'L01', num: 1, text: 'I placed a jar in Tennessee,' },
+                { id: 'L02', num: 2, text: 'And round it was, upon a hill.' },
+                { id: 'L03', num: 3, text: 'It made the slovenly wilderness' },
+                { id: 'L04', num: 4, text: 'Surround that hill.' },
+                { id: 'L05', num: 5, text: 'The wilderness rose up to it,' },
+                { id: 'L06', num: 6, text: 'And sprawled around, no longer wild.' },
+                { id: 'L07', num: 7, text: 'The jar was round upon the ground' },
+                { id: 'L08', num: 8, text: 'And tall and of a port in air.' }
+            ]
+        };
+
+        function generatePrompts(lineId) {
+            return [
+                {
+                    id: `P${lineId}A`,
+                    origin: lineId,
+                    q: 'syntactic ambiguity',
+                    a: 'Round it was: is the jar round, or does "round it" mean around it? Form equals content in the grammatical structure itself.'
+                },
+                {
+                    id: `P${lineId}B`,
+                    origin: lineId,
+                    q: 'human agency vanishing',
+                    a: 'I placed: the human agent appears only once then vanishes. Placing is a colonial gesture—claiming territory through artifact.'
+                }
+            ];
+        }
+
+        function generateImages(promptId) {
+            return [
+                {
+                    id: `I${promptId}1`,
+                    origin: promptId,
+                    prompt: 'gray stoneware jar on Tennessee hilltop, stark afternoon light, minimal composition, documentary photography'
+                },
+                {
+                    id: `I${promptId}2`,
+                    origin: promptId,
+                    prompt: 'abstract geometric circles dominating organic landscape, order versus chaos, suprematist composition'
+                }
+            ];
+        }
+
+        // SCROLL VIEW FUNCTIONS
+        function initEssay() {
+            const container = document.getElementById('essay-content');
+            corpus.essay.forEach(item => {
+                const unit = createUnit(item.id, `
+                    <div class="unit-id">${item.id}</div>
+                    <div class="unit-text">${item.text}</div>
+                `);
+                unit.addEventListener('click', () => selectEssay(item.id));
+                container.appendChild(unit);
+            });
+        }
+
+        function createUnit(id, innerHTML) {
+            const div = document.createElement('div');
+            div.className = 'unit';
+            div.dataset.id = id;
+            div.innerHTML = innerHTML;
+            return div;
+        }
+
+        function selectEssay(id) {
+            setActive('essay', id);
+            state.activeSelections.essay = id;
+            
+            if (!state.columns.includes('poem')) {
+                addColumn('poem', 'POEM', corpus.poem.map(line => 
+                    createUnit(line.id, `
+                        <div class="unit-id">${line.id}</div>
+                        <div class="poem-line" data-num="${line.num}">${line.text}</div>
+                    `)
+                ));
+                
+                document.querySelectorAll('[data-type="poem"] .unit').forEach(unit => {
+                    unit.addEventListener('click', () => selectPoem(unit.dataset.id));
+                });
+            }
+        }
+
+        function selectPoem(id) {
+            setActive('poem', id);
+            state.activeSelections.poem = id;
+            
+            const prompts = generatePrompts(id);
+            removeColumnsAfter('poem');
+            
+            addColumn('prompt', 'PROMPT', prompts.map(p =>
+                createUnit(p.id, `
+                    <div class="unit-id">${p.id}</div>
+                    <div class="origin-marker">← ${p.origin}</div>
+                    <div class="prompt-q">${p.q}</div>
+                    <div class="prompt-a">${p.a}</div>
+                `)
+            ));
+            
+            document.querySelectorAll('[data-type="prompt"] .unit').forEach(unit => {
+                unit.addEventListener('click', () => selectPrompt(unit.dataset.id));
+            });
+        }
+
+        function selectPrompt(id) {
+            setActive('prompt', id);
+            state.activeSelections.prompt = id;
+            
+            const images = generateImages(id);
+            removeColumnsAfter('prompt');
+            
+            addColumn('image', 'IMAGE', images.map(img =>
+                createUnit(img.id, `
+                    <div class="unit-id">${img.id}</div>
+                    <div class="origin-marker">← ${img.origin}</div>
+                    <div class="barrel">
+                        <div class="barrel-label">IMAGE<br>${img.id}</div>
+                    </div>
+                    <div class="image-prompt">${img.prompt}</div>
+                `)
+            ));
+            
+            document.querySelectorAll('[data-type="image"] .unit').forEach(unit => {
+                unit.addEventListener('click', () => selectImage(unit.dataset.id));
+            });
+        }
+
+        function selectImage(id) {
+            setActive('image', id);
+            state.activeSelections.image = id;
+        }
+
+        function setActive(type, id) {
+            document.querySelectorAll(`[data-type="${type}"] .unit`).forEach(u => {
+                u.classList.remove('active');
+            });
+            const unit = document.querySelector(`[data-type="${type}"] [data-id="${id}"]`);
+            if (unit) unit.classList.add('active');
+        }
+
+        function addColumn(type, title, units) {
+            state.columnIndex++;
+            state.columns.push(type);
+            
+            const col = document.createElement('div');
+            col.className = 'column';
+            col.dataset.type = type;
+            col.dataset.index = state.columnIndex;
+            
+            col.innerHTML = `
+                <div class="column-header">
+                    <div class="column-title">${title}</div>
+                    <div class="column-marker"></div>
+                </div>
+                <div class="column-content"></div>
+            `;
+            
+            const content = col.querySelector('.column-content');
+            units.forEach(unit => content.appendChild(unit));
+            
+            const container = document.getElementById('scrollContainer');
+            container.appendChild(col);
+            
+            setTimeout(() => {
+                container.scrollLeft = container.scrollWidth;
+            }, 50);
+        }
+
+        function removeColumnsAfter(type) {
+            const typeIndex = state.columns.indexOf(type);
+            const toRemove = state.columns.slice(typeIndex + 1);
+            
+            toRemove.forEach(t => {
+                const col = document.querySelector(`[data-type="${t}"]`);
+                if (col) col.remove();
+            });
+            
+            state.columns = state.columns.slice(0, typeIndex + 1);
+        }
+
+        // NEURAL FLOW VIEW
+        const neuronColors = {
+            essay: { main: '#ff4444', glow: 'rgba(255,68,68,0.3)' },
+            poem: { main: '#44ff44', glow: 'rgba(68,255,68,0.3)' },
+            prompt: { main: '#4444ff', glow: 'rgba(68,68,255,0.3)' },
+            image: { main: '#ffff44', glow: 'rgba(255,255,68,0.3)' }
+        };
+
+        function generateOrganicPath(size) {
+            const points = 18;
+            const center = size / 2;
+            const baseRadius = size * 0.38;
+            let path = '';
+            
+            const coords = [];
+            for (let i = 0; i < points; i++) {
+                const angle = (i / points) * Math.PI * 2;
+                const variance = 0.65 + Math.random() * 0.7;
+                const wobble = Math.sin(angle * 3) * 0.18 + Math.cos(angle * 5) * 0.15;
+                const radius = baseRadius * (variance + wobble);
+                const x = center + Math.cos(angle) * radius;
+                const y = center + Math.sin(angle) * radius;
+                coords.push([x, y]);
+            }
+            
+            path = `M ${coords[0][0]} ${coords[0][1]}`;
+            for (let i = 0; i < points; i++) {
+                const curr = coords[i];
+                const next = coords[(i + 1) % points];
+                const cp1x = curr[0] + (next[0] - curr[0]) * 0.5 + (Math.random() - 0.5) * 18;
+                const cp1y = curr[1] + (next[1] - curr[1]) * 0.5 + (Math.random() - 0.5) * 18;
+                path += ` Q ${cp1x} ${cp1y}, ${next[0]} ${next[1]}`;
+            }
+            path += ' Z';
+            return path;
+        }
+
+        function createNeuron(type, id, x, y, size, content) {
+            const neuron = document.createElement('div');
+            neuron.className = 'neuron';
+            neuron.dataset.id = id;
+            neuron.dataset.type = type;
+            neuron.style.left = x + 'px';
+            neuron.style.top = y + 'px';
+            neuron.style.width = size + 'px';
+            neuron.style.height = size + 'px';
+            neuron.style.color = neuronColors[type].main;
+            
+            const svgPath = generateOrganicPath(size);
+            
+            const truncated = content.length > 100 ? content.substring(0, 100) + '...' : content;
+            
+            neuron.innerHTML = `
+                <svg class="neuron-body" viewBox="0 0 ${size} ${size}">
+                    <defs>
+                        <filter id="glow-${id}">
+                            <feGaussianBlur stdDeviation="4" result="blur"/>
+                            <feMerge>
+                                <feMergeNode in="blur"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                        <radialGradient id="grad-${id}">
+                            <stop offset="0%" stop-color="rgba(0,0,0,0.7)" />
+                            <stop offset="60%" stop-color="rgba(0,0,0,0.85)" />
+                            <stop offset="100%" stop-color="rgba(0,0,0,0.95)" />
+                        </radialGradient>
+                    </defs>
+                    <path d="${svgPath}" 
+                          fill="url(#grad-${id})" 
+                          stroke="${neuronColors[type].main}" 
+                          stroke-width="2.5"
+                          filter="url(#glow-${id})" />
+                </svg>
+                <div class="neuron-content">
+                    <div class="neuron-label" style="color: ${neuronColors[type].main};">${type.toUpperCase()}</div>
+                    <div class="neuron-id" style="color: ${neuronColors[type].main};">${id}</div>
+                    <div class="neuron-text" style="color: #ccc;">${truncated}</div>
+                </div>
+            `;
+            
+            neuron.addEventListener('click', (e) => {
+                e.stopPropagation();
+                fireNeuron(id, type, content);
+            });
+            
+            return { element: neuron, x, y, size, id, type };
+        }
+
+        // Calculate connection point on blob edge
+        function getEdgePoint(neuron, targetX, targetY) {
+            const cx = neuron.x + neuron.size / 2;
+            const cy = neuron.y + neuron.size / 2;
+            const angle = Math.atan2(targetY - cy, targetX - cx);
+            const radius = neuron.size * 0.4;
+            
+            return {
+                x: cx + Math.cos(angle) * radius,
+                y: cy + Math.sin(angle) * radius
+            };
+        }
+
+        function createAxon(from, to, type) {
+            const fromNeuron = state.neurons.find(n => n.id === from);
+            const toNeuron = state.neurons.find(n => n.id === to);
+            
+            if (!fromNeuron || !toNeuron) return;
+            
+            // Calculate edge connection points
+            const fromCenter = {
+                x: fromNeuron.x + fromNeuron.size / 2,
+                y: fromNeuron.y + fromNeuron.size / 2
+            };
+            const toCenter = {
+                x: toNeuron.x + toNeuron.size / 2,
+                y: toNeuron.y + toNeuron.size / 2
+            };
+            
+            const fromEdge = getEdgePoint(fromNeuron, toCenter.x, toCenter.y);
+            const toEdge = getEdgePoint(toNeuron, fromCenter.x, fromCenter.y);
+            
+            const dx = toEdge.x - fromEdge.x;
+            const dy = toEdge.y - fromEdge.y;
+            
+            // Simplified straight line for clarity
+            const svg = document.getElementById('connectionsSvg');
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.dataset.from = from;
+            g.dataset.to = to;
+            
+            // Simple straight line path
+            const pathData = `M ${fromEdge.x} ${fromEdge.y} L ${toEdge.x} ${toEdge.y}`;
+            
+            // Axon path
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', pathData);
+            path.setAttribute('class', 'axon');
+            path.setAttribute('stroke', neuronColors[type].main);
+            path.dataset.from = from;
+            path.dataset.to = to;
+            g.appendChild(path);
+            
+            // Synapse (endpoint circle)
+            const synapse = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            synapse.setAttribute('class', 'synapse');
+            synapse.setAttribute('cx', toEdge.x);
+            synapse.setAttribute('cy', toEdge.y);
+            synapse.setAttribute('r', '5');
+            synapse.setAttribute('fill', neuronColors[type].main);
+            synapse.dataset.from = from;
+            synapse.dataset.to = to;
+            g.appendChild(synapse);
+            
+            // Neurotransmitter particles (2 per connection for performance)
+            for (let i = 0; i < 2; i++) {
+                const particle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                particle.setAttribute('class', 'neurotransmitter');
+                particle.setAttribute('r', '2.5');
+                particle.setAttribute('fill', neuronColors[type].main);
+                particle.innerHTML = `
+                    <animateMotion dur="${2.5 + i * 0.5}s" repeatCount="indefinite" path="${pathData}" begin="${i * 1.2}s" />
+                `;
+                g.appendChild(particle);
+            }
+            
+            svg.appendChild(g);
+            state.connections.push({ from, to, type, element: g });
+        }
+
+        function initNeuralNetwork() {
+            const layer = document.getElementById('neuralLayer');
+            const svg = document.getElementById('connectionsSvg');
+            layer.innerHTML = '';
+            svg.innerHTML = '';
+            state.neurons = [];
+            state.connections = [];
+            
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            
+            // Adjust SVG viewBox to match viewport
+            svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+            svg.setAttribute('width', vw);
+            svg.setAttribute('height', vh);
+            
+            // Layout in columns with better spacing for mobile
+            const cols = {
+                essay: { x: vw * 0.12, spacing: vh * 0.22, size: 140 },
+                poem: { x: vw * 0.38, spacing: vh * 0.12, size: 130 },
+                prompt: { x: vw * 0.64, spacing: vh * 0.14, size: 135 },
+                image: { x: vw * 0.88, spacing: vh * 0.16, size: 130 }
+            };
+            
+            // Create essay neurons
+            let y = vh * 0.15;
+            corpus.essay.forEach((item, i) => {
+                const neuron = createNeuron('essay', item.id, cols.essay.x - cols.essay.size/2, y, cols.essay.size, item.text);
+                layer.appendChild(neuron.element);
+                state.neurons.push(neuron);
+                y += cols.essay.spacing;
+            });
+            
+            // Create poem neurons
+            y = vh * 0.12;
+            corpus.poem.forEach((item, i) => {
+                const neuron = createNeuron('poem', item.id, cols.poem.x - cols.poem.size/2, y, cols.poem.size, `${item.num}. ${item.text}`);
+                layer.appendChild(neuron.element);
+                state.neurons.push(neuron);
+                
+                // Connect to nearest essay
+                const essayId = corpus.essay[Math.min(i, corpus.essay.length - 1)].id;
+                setTimeout(() => createAxon(essayId, item.id, 'poem'), 50);
+                
+                y += cols.poem.spacing;
+            });
+            
+            // Create prompt neurons
+            y = vh * 0.18;
+            corpus.poem.slice(0, 4).forEach((line, i) => {
+                const prompts = generatePrompts(line.id);
+                prompts.forEach((p, j) => {
+                    const yOffset = y + j * (cols.prompt.size + 35);
+                    const neuron = createNeuron('prompt', p.id, cols.prompt.x - cols.prompt.size/2, yOffset, cols.prompt.size, `${p.q}: ${p.a}`);
+                    layer.appendChild(neuron.element);
+                    state.neurons.push(neuron);
+                    
+                    setTimeout(() => createAxon(line.id, p.id, 'prompt'), 100);
+                });
+                y += cols.prompt.spacing + 150;
+            });
+            
+            // Create image neurons
+            y = vh * 0.22;
+            const promptIds = state.neurons.filter(n => n.type === 'prompt').map(n => n.id);
+            promptIds.slice(0, 4).forEach((promptId, i) => {
+                const images = generateImages(promptId);
+                images.forEach((img, j) => {
+                    const yOffset = y + j * (cols.image.size + 30);
+                    const neuron = createNeuron('image', img.id, cols.image.x - cols.image.size/2, yOffset, cols.image.size, img.prompt);
+                    layer.appendChild(neuron.element);
+                    state.neurons.push(neuron);
+                    
+                    setTimeout(() => createAxon(promptId, img.id, 'image'), 150);
+                });
+                y += cols.image.spacing + 140;
+            });
+            
+            // Activate neurotransmitters after delay
+            setTimeout(() => {
+                document.querySelectorAll('.neurotransmitter').forEach(p => {
+                    p.classList.add('active');
+                });
+            }, 300);
+        }
+
+        function fireNeuron(id, type, content) {
+            // Clear previous activations
+            document.querySelectorAll('.neuron').forEach(n => {
+                n.classList.remove('active', 'firing');
+            });
+            document.querySelectorAll('.axon').forEach(a => {
+                a.classList.remove('active', 'firing');
+            });
+            document.querySelectorAll('.synapse').forEach(s => {
+                s.classList.remove('active');
+            });
+            
+            // Fire selected neuron
+            const neuron = document.querySelector(`.neuron[data-id="${id}"]`);
+            if (neuron) {
+                neuron.classList.add('active', 'firing');
+                
+                // Fire connected axons
+                state.connections.forEach(conn => {
+                    if (conn.from === id || conn.to === id) {
+                        const axon = conn.element.querySelector('.axon');
+                        const synapse = conn.element.querySelector('.synapse');
+                        if (axon) {
+                            axon.classList.add('active', 'firing');
+                        }
+                        if (synapse) {
+                            synapse.classList.add('active');
+                        }
+                    }
+                });
+                
+                showInfo(id, type, content);
+            }
+        }
+
+        function showInfo(id, type, content) {
+            const panel = document.getElementById('infoPanel');
+            const header = document.getElementById('infoHeader');
+            const title = document.getElementById('infoTitle');
+            const contentEl = document.getElementById('infoContent');
+            
+            header.textContent = `${type.toUpperCase()} / ${id}`;
+            title.textContent = type.toUpperCase();
+            contentEl.textContent = content;
+            
+            panel.classList.add('visible');
+        }
+
+        function closeInfo() {
+            document.getElementById('infoPanel').classList.remove('visible');
+            document.querySelectorAll('.neuron').forEach(n => {
+                n.classList.remove('active', 'firing');
+            });
+            document.querySelectorAll('.axon').forEach(a => {
+                a.classList.remove('active', 'firing');
+            });
+            document.querySelectorAll('.synapse').forEach(s => {
+                s.classList.remove('active');
+            });
+        }
+
+        function setupNeuralInteraction() {
+            const canvas = document.getElementById('neuralCanvas');
+            const layer = document.getElementById('neuralLayer');
+            let startX, startY, startPanX, startPanY;
+            
+            canvas.addEventListener('mousedown', (e) => {
+                if (e.target === canvas || e.target.closest('.neural-layer')) {
+                    state.isDragging = true;
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    startPanX = state.panX;
+                    startPanY = state.panY;
+                    canvas.style.cursor = 'grabbing';
+                }
+            });
+            
+            canvas.addEventListener('mousemove', (e) => {
+                if (state.isDragging) {
+                    const dx = e.clientX - startX;
+                    const dy = e.clientY - startY;
+                    state.panX = startPanX + dx;
+                    state.panY = startPanY + dy;
+                    updateNeuralTransform();
+                }
+            });
+            
+            canvas.addEventListener('mouseup', () => {
+                state.isDragging = false;
+                canvas.style.cursor = 'grab';
+            });
+
+            canvas.addEventListener('mouseleave', () => {
+                state.isDragging = false;
+                canvas.style.cursor = 'grab';
+            });
+            
+            canvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const delta = e.deltaY > 0 ? 0.95 : 1.05;
+                state.zoom = Math.max(0.5, Math.min(2, state.zoom * delta));
+                updateNeuralTransform();
+                updateZoomDisplay();
+            }, { passive: false });
+            
+            // Touch events
+            let touchStartDist = 0;
+            let touchStartZoom = 0;
+            
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    state.isDragging = true;
+                    startX = e.touches[0].clientX;
+                    startY = e.touches[0].clientY;
+                    startPanX = state.panX;
+                    startPanY = state.panY;
+                } else if (e.touches.length === 2) {
+                    touchStartDist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    touchStartZoom = state.zoom;
+                }
+            }, { passive: true });
+            
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (e.touches.length === 1 && state.isDragging) {
+                    const dx = e.touches[0].clientX - startX;
+                    const dy = e.touches[0].clientY - startY;
+                    state.panX = startPanX + dx;
+                    state.panY = startPanY + dy;
+                    updateNeuralTransform();
+                } else if (e.touches.length === 2) {
+                    const dist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    const scale = dist / touchStartDist;
+                    state.zoom = Math.max(0.5, Math.min(2, touchStartZoom * scale));
+                    updateNeuralTransform();
+                    updateZoomDisplay();
+                }
+            }, { passive: false });
+            
+            canvas.addEventListener('touchend', () => {
+                state.isDragging = false;
+            }, { passive: true });
+
+            canvas.style.cursor = 'grab';
+        }
+
+        function updateNeuralTransform() {
+            const layer = document.getElementById('neuralLayer');
+            const svg = document.getElementById('connectionsSvg');
+            const transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+            layer.style.transform = transform;
+            svg.style.transform = transform;
+        }
+
+        function updateZoomDisplay() {
+            document.getElementById('zoomLevel').textContent = Math.round(state.zoom * 100) + '%';
+        }
+
+        function zoomIn() {
+            state.zoom = Math.min(2, state.zoom * 1.2);
+            updateNeuralTransform();
+            updateZoomDisplay();
+        }
+
+        function zoomOut() {
+            state.zoom = Math.max(0.5, state.zoom / 1.2);
+            updateNeuralTransform();
+            updateZoomDisplay();
+        }
+
+        function resetView() {
+            state.zoom = 1;
+            state.panX = 0;
+            state.panY = 0;
+            updateNeuralTransform();
+            updateZoomDisplay();
+        }
+
+        // VIEW SWITCHING
+        function switchView(view) {
+            state.view = view;
+            
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            if (view === 'scroll') {
+                document.getElementById('scrollBtn').classList.add('active');
+            } else {
+                document.getElementById('flowBtn').classList.add('active');
+            }
+            
+            const scrollView = document.getElementById('scrollView');
+            const flowView = document.getElementById('flowView');
+            const controls = document.getElementById('controls');
+            
+            if (view === 'scroll') {
+                scrollView.classList.remove('hidden');
+                flowView.classList.remove('active');
+                controls.style.display = 'none';
+            } else {
+                scrollView.classList.add('hidden');
+                flowView.classList.add('active');
+                controls.style.display = 'flex';
+                
+                // Initialize neural network if not already done
+                if (state.neurons.length === 0) {
+                    setTimeout(() => {
+                        initNeuralNetwork();
+                        setupNeuralInteraction();
+                    }, 100);
+                }
+            }
+            
+            closeInfo();
+        }
+
+        // Initialize
+        initEssay();
+        updateZoomDisplay();
+        
+        // Setup view toggle buttons
+        document.getElementById('scrollBtn').addEventListener('click', () => switchView('scroll'));
+        document.getElementById('flowBtn').addEventListener('click', () => switchView('flow'));
+        
+        console.log('XANADOC NEURAL FLOW');
+        console.log('Switch between SCROLL and FLOW views');
+        console.log('FLOW: Neural network with action potentials');
+    </script>
+</body>
+</html>

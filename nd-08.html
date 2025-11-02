@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JAR-NEURONS - 3D Neural Jar (nd-08)</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: #0a0a0a; 
+            color: #e0e0e0; 
+            font-family: 'Monaco', monospace;
+            overflow: hidden;
+        }
+        #container { width: 100vw; height: 100vh; }
+        
+        /* UI Controls */
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10,10,10,0.95);
+            border: 1px solid #44ff44;
+            padding: 16px 24px;
+            border-radius: 12px;
+            font-size: 11px;
+            text-align: center;
+            z-index: 100;
+        }
+        
+        .controls-row {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 8px;
+        }
+        
+        .controls-row:last-child {
+            margin-bottom: 0;
+        }
+        
+        .btn {
+            background: #1a1a1a;
+            border: 1px solid #333;
+            color: #44ff44;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 10px;
+            transition: all 0.2s;
+        }
+        
+        .btn:hover {
+            background: #2a2a2a;
+            border-color: #44ff44;
+            box-shadow: 0 0 12px rgba(68,255,68,0.3);
+        }
+        
+        .instruction {
+            color: #666;
+            font-size: 9px;
+            margin-top: 8px;
+            line-height: 1.4;
+        }
+        
+        /* Genetic Badge */
+        .badge {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(10,10,10,0.95);
+            border: 1px solid #44ff44;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 9px;
+            text-align: center;
+            z-index: 100;
+        }
+        
+        .badge-title {
+            color: #44ff44;
+            font-weight: bold;
+            margin-bottom: 6px;
+        }
+        
+        .badge-formula {
+            color: #888;
+            font-size: 8px;
+            margin-bottom: 6px;
+        }
+        
+        .badge-traits {
+            color: #666;
+            font-size: 7px;
+            border-top: 1px solid #333;
+            padding-top: 6px;
+        }
+        
+        /* WebGL Error Message */
+        .webgl-error {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(20,20,20,0.98);
+            border: 2px solid #ff4444;
+            padding: 32px 48px;
+            border-radius: 16px;
+            max-width: 600px;
+            text-align: center;
+            z-index: 10000;
+            display: none;
+        }
+        
+        .webgl-error.visible {
+            display: block;
+        }
+        
+        .error-title {
+            color: #ff4444;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 16px;
+        }
+        
+        .error-message {
+            color: #ccc;
+            font-size: 12px;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+        
+        .error-suggestions {
+            color: #888;
+            font-size: 11px;
+            line-height: 1.8;
+            text-align: left;
+            margin: 20px 0;
+        }
+        
+        .error-suggestions li {
+            margin-bottom: 8px;
+        }
+        
+        .fallback-link {
+            display: inline-block;
+            background: #2a2a2a;
+            color: #44ff44;
+            padding: 10px 20px;
+            border-radius: 6px;
+            text-decoration: none;
+            font-size: 11px;
+            margin-top: 12px;
+            border: 1px solid #333;
+            transition: all 0.2s;
+        }
+        
+        .fallback-link:hover {
+            background: #3a3a3a;
+            border-color: #44ff44;
+        }
+    </style>
+</head>
+<body>
+    <!-- WebGL Error Message -->
+    <div class="webgl-error" id="webglError">
+        <div class="error-title">⚠️ WebGL Not Available</div>
+        <div class="error-message">
+            JAR-NEURONS requires WebGL to render 3D graphics, but your browser or system doesn't support it.
+        </div>
+        <ul class="error-suggestions">
+            <li><strong>Try a different browser:</strong> Chrome, Firefox, Edge, or Safari</li>
+            <li><strong>Update your browser</strong> to the latest version</li>
+            <li><strong>Check GPU settings:</strong> Some browsers disable WebGL on older GPUs</li>
+            <li><strong>Enable hardware acceleration</strong> in browser settings</li>
+        </ul>
+        <a href="nd-02.html" class="fallback-link">← View nd-02.html (2D version) instead</a>
+    </div>
+    <div id="container"></div>
+    
+    <!-- Genetic Badge -->
+    <div class="badge">
+        <div class="badge-title">JAR-NEURONS (nd-08)</div>
+        <div class="badge-formula">
+            nd-02 × nd-05 × Three.js
+        </div>
+        <div class="badge-traits">
+            3D CYLINDER + NEURAL FIRE<br>
+            DRAG TO SPIN • CLICK TO FIRE
+        </div>
+    </div>
+    
+    <!-- Controls -->
+    <div class="controls">
+        <div class="controls-row">
+            <button class="btn" id="btnJar">JAR</button>
+            <button class="btn" id="btnSave">SAVE</button>
+            <button class="btn" id="btnLoad">LOAD</button>
+            <button class="btn" id="btnExport">EXPORT</button>
+        </div>
+        <div class="instruction">
+            DRAG TO SPIN • SCROLL TO ZOOM • CLICK TEXT TO FIRE NEURONS
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // JAR-NEURONS ORGANISM
+        let scene, camera, renderer, jar, textBands = [];
+        let mouse = new THREE.Vector2();
+        let raycaster = new THREE.Raycaster();
+        let isDragging = false, previousMouse = new THREE.Vector2();
+        
+        // Audio system (from nd-02)
+        let audioContext;
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+        
+        function playTone(frequency, duration, volume = 0.025) {
+            if (!audioContext) return;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.frequency.value = frequency;
+            gain.gain.value = volume;
+            osc.start();
+            osc.stop(audioContext.currentTime + duration);
+        }
+        
+        // WebGL Detection
+        function detectWebGL() {
+            try {
+                const canvas = document.createElement('canvas');
+                const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+                return !!gl;
+            } catch (e) {
+                return false;
+            }
+        }
+        
+        function showWebGLError() {
+            document.getElementById('webglError').classList.add('visible');
+            console.error('WebGL is not available. JAR-NEURONS requires WebGL support.');
+            console.log('Try using a modern browser (Chrome, Firefox, Edge, Safari)');
+            console.log('Or view nd-02.html for a 2D version');
+        }
+        
+        // Initialize Three.js scene
+        function init() {
+            // Check WebGL support first
+            if (!detectWebGL()) {
+                showWebGLError();
+                return;
+            }
+            
+            try {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a0a);
+            
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 5;
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.getElementById('container').appendChild(renderer.domElement);
+            
+            // Create jar cylinder
+            createJar();
+            
+            // Create text bands
+            createTextBands();
+            
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0x404040, 1.5);
+            scene.add(ambientLight);
+            
+            const pointLight = new THREE.PointLight(0x44ff44, 1, 100);
+            pointLight.position.set(0, 5, 5);
+            scene.add(pointLight);
+            
+            // Event listeners
+            window.addEventListener('resize', onWindowResize);
+            renderer.domElement.addEventListener('mousedown', onMouseDown);
+            renderer.domElement.addEventListener('mousemove', onMouseMove);
+            renderer.domElement.addEventListener('mouseup', onMouseUp);
+            renderer.domElement.addEventListener('click', onClick);
+            renderer.domElement.addEventListener('wheel', onWheel);
+            
+            animate();
+            
+            console.log('%c🧬 JAR-NEURONS BORN', 'font-size: 16px; color: #44ff44; font-weight: bold;');
+            console.log('Parents: nd-02 (organic stigmergy) × nd-05 (neural) × Three.js (3D)');
+            console.log('Features: 3D cylinder, neural firing, audio feedback, rotation');
+            
+            } catch (error) {
+                console.error('Failed to initialize Three.js:', error);
+                showWebGLError();
+            }
+        }
+        
+        function createJar() {
+            const geometry = new THREE.CylinderGeometry(2, 2, 4, 32, 1, true);
+            const material = new THREE.MeshPhongMaterial({
+                color: 0x1a1a1a,
+                transparent: true,
+                opacity: 0.3,
+                side: THREE.DoubleSide,
+                wireframe: false
+            });
+            jar = new THREE.Mesh(geometry, material);
+            scene.add(jar);
+            
+            // Add wireframe outline
+            const wireGeo = new THREE.CylinderGeometry(2, 2, 4, 32, 1, true);
+            const wireMat = new THREE.MeshBasicMaterial({
+                color: 0x44ff44,
+                wireframe: true,
+                opacity: 0.2,
+                transparent: true
+            });
+            const wireframe = new THREE.Mesh(wireGeo, wireMat);
+            jar.add(wireframe);
+        }
+        
+        function createTextBands() {
+            // Sample NEXADOC data
+            const data = [
+                { type: 'essay', id: 'E#1', text: 'The earliest examples of ekphrastic poetry are not, it seems, principally focused on painting, but on utilitarian objects that happen to have ornamental or symbolic visual representations attached to them.', color: 0xff4444 },
+                { type: 'poem', id: 'L01', text: 'I placed a jar in Tennessee', color: 0x44ff44 },
+                { type: 'poem', id: 'L02', text: 'And round it was, upon a hill.', color: 0x44ff44 },
+                { type: 'prompt', id: 'P#1', text: 'Generate an image showing the relationship between text and visual art', color: 0x4444ff }
+            ];
+            
+            data.forEach((item, index) => {
+                createTextBand(item, index);
+            });
+        }
+        
+        function createTextBand(item, index) {
+            const radius = 2.05;
+            const yPosition = 1.5 - (index * 0.8);
+            const segmentCount = 64;
+            
+            // Create text particles around cylinder
+            const words = item.text.split(' ');
+            const angleStep = (Math.PI * 2) / words.length;
+            
+            words.forEach((word, i) => {
+                const angle = i * angleStep;
+                const x = radius * Math.cos(angle);
+                const z = radius * Math.sin(angle);
+                
+                // Create text sprite
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                canvas.width = 256;
+                canvas.height = 64;
+                
+                context.fillStyle = `#${item.color.toString(16).padStart(6, '0')}`;
+                context.font = '24px Monaco';
+                context.textAlign = 'center';
+                context.textBaseline = 'middle';
+                context.fillText(word, 128, 32);
+                
+                const texture = new THREE.CanvasTexture(canvas);
+                const spriteMaterial = new THREE.SpriteMaterial({ 
+                    map: texture,
+                    transparent: true,
+                    opacity: 0.8
+                });
+                const sprite = new THREE.Sprite(spriteMaterial);
+                sprite.position.set(x, yPosition, z);
+                sprite.scale.set(0.5, 0.125, 1);
+                sprite.userData = { word, item, wordIndex: i };
+                
+                jar.add(sprite);
+                textBands.push(sprite);
+            });
+        }
+        
+        function onMouseDown(event) {
+            isDragging = true;
+            previousMouse.set(event.clientX, event.clientY);
+        }
+        
+        function onMouseMove(event) {
+            if (isDragging) {
+                const deltaX = event.clientX - previousMouse.x;
+                jar.rotation.y += deltaX * 0.01;
+                previousMouse.set(event.clientX, event.clientY);
+            }
+        }
+        
+        function onMouseUp() {
+            isDragging = false;
+        }
+        
+        function onClick(event) {
+            initAudio();
+            
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(textBands);
+            
+            if (intersects.length > 0) {
+                const sprite = intersects[0].object;
+                fireNeuron(sprite);
+            }
+        }
+        
+        function fireNeuron(sprite) {
+            // Audio feedback (from nd-02)
+            const item = sprite.userData.item;
+            const freq = item.type === 'essay' ? 440 : item.type === 'poem' ? 523 : 349;
+            playTone(freq, 0.025, 0.03);
+            
+            // Visual firing effect
+            const originalScale = sprite.scale.clone();
+            sprite.scale.multiplyScalar(1.3);
+            sprite.material.opacity = 1.0;
+            
+            setTimeout(() => {
+                sprite.scale.copy(originalScale);
+                sprite.material.opacity = 0.8;
+            }, 300);
+            
+            // Propagate fire around cylinder
+            propagateFire(sprite);
+        }
+        
+        function propagateFire(startSprite) {
+            const startAngle = Math.atan2(startSprite.position.z, startSprite.position.x);
+            const yPos = startSprite.position.y;
+            
+            // Find neighbors in same band
+            const neighbors = textBands.filter(s => 
+                Math.abs(s.position.y - yPos) < 0.1 && s !== startSprite
+            );
+            
+            neighbors.forEach((neighbor, i) => {
+                setTimeout(() => {
+                    const originalScale = neighbor.scale.clone();
+                    neighbor.scale.multiplyScalar(1.2);
+                    neighbor.material.opacity = 1.0;
+                    playTone(220, 0.015, 0.01);
+                    
+                    setTimeout(() => {
+                        neighbor.scale.copy(originalScale);
+                        neighbor.material.opacity = 0.8;
+                    }, 200);
+                }, i * 50);
+            });
+        }
+        
+        function onWheel(event) {
+            camera.position.z += event.deltaY * 0.01;
+            camera.position.z = Math.max(3, Math.min(10, camera.position.z));
+        }
+        
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Skip rendering if WebGL failed
+            if (!renderer || !scene || !camera) return;
+            
+            // Gentle auto-rotation
+            if (!isDragging) {
+                jar.rotation.y += 0.001;
+            }
+            
+            renderer.render(scene, camera);
+        }
+        
+        // Initialize
+        init();
+    </script>
+</body>
+</html>

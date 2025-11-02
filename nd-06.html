@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>NEXADOC HYBRID-01 - Physics Word Particles</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #000;
+            color: #fff;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            overscroll-behavior: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* HYBRID GENETICS BADGE */
+        .genetics-badge {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(10,10,10,0.95);
+            border: 1px solid #333;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 9px;
+            letter-spacing: 0.1em;
+            color: #666;
+            z-index: 3000;
+        }
+        
+        .genetics-badge .gene {
+            color: #44ff44;
+            font-weight: bold;
+        }
+
+        /* CANVAS FOR PHYSICS SIMULATION */
+        #physicsCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        /* WORD PARTICLE LAYER */
+        .word-layer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .word-particle {
+            position: absolute;
+            display: inline-block;
+            font-size: 14px;
+            font-weight: 500;
+            white-space: nowrap;
+            opacity: 0.1;  /* Slightly visible so users can click before orb arrives */
+            transform: translateY(5px);
+            will-change: transform, opacity;
+            backface-visibility: hidden;
+            pointer-events: auto;
+            cursor: pointer;
+            transition: all 0.4s ease-out;
+        }
+
+        .word-particle.revealed {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .word-particle.lit {
+            animation: wordGlow 0.8s ease-out;
+        }
+
+        @keyframes wordGlow {
+            0%, 100% { 
+                text-shadow: 0 0 5px currentColor; 
+            }
+            50% { 
+                text-shadow: 0 0 20px currentColor, 0 0 30px currentColor; 
+            }
+        }
+
+        /* TYPE COLORS */
+        .word-particle[data-type="essay"] { color: #cc3333; }
+        .word-particle[data-type="poem"] { color: #44cc44; }
+        .word-particle[data-type="prompt"] { color: #4488ff; }
+        .word-particle[data-type="image"] { color: #ffff44; }
+
+        /* ORB CARRIER POOL */
+        .orb {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, white, transparent);
+            box-shadow: 0 0 20px currentColor, 0 0 40px currentColor;
+            pointer-events: none;
+            opacity: 0;
+            z-index: 10;
+            will-change: transform;
+        }
+
+        .orb.active {
+            opacity: 1;
+        }
+
+        /* STIGMERGIC TRAIL SVG */
+        #trailSvg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .trail-path {
+            fill: none;
+            stroke-width: 3;
+            opacity: 0.5;
+            transition: opacity 8s linear;
+        }
+
+        .trail-path.fading {
+            opacity: 0.15;
+        }
+
+        /* HUD */
+        .hud {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(10,10,10,0.95);
+            border: 1px solid #333;
+            padding: 16px;
+            border-radius: 8px;
+            font-size: 10px;
+            letter-spacing: 0.05em;
+            color: #666;
+            z-index: 3000;
+            min-width: 200px;
+        }
+
+        .hud-title {
+            color: #999;
+            font-weight: bold;
+            margin-bottom: 8px;
+            font-size: 11px;
+        }
+
+        .hud-stat {
+            margin: 4px 0;
+        }
+
+        .hud-value {
+            color: #44ff44;
+            font-weight: bold;
+        }
+
+        /* CONTROLS */
+        .controls {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(10,10,10,0.95);
+            border: 1px solid #333;
+            padding: 12px;
+            border-radius: 8px;
+            z-index: 3000;
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            background: transparent;
+            border: 1px solid #333;
+            color: #666;
+            border-radius: 6px;
+            font-size: 10px;
+            letter-spacing: 0.1em;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            color: #999;
+            border-color: #555;
+        }
+
+        .btn.active {
+            background: #1a1a1a;
+            color: #44ff44;
+            border-color: #44ff44;
+        }
+
+        /* LOADING */
+        .loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #666;
+            font-size: 12px;
+            letter-spacing: 0.1em;
+            z-index: 4000;
+        }
+
+        body.loaded .loading {
+            opacity: 0;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="loading">BREEDING HYBRID...</div>
+
+    <!-- Genetics Badge -->
+    <div class="genetics-badge">
+        <div>HYBRID-01</div>
+        <div style="margin-top: 4px;">
+            <span class="gene">nd-02</span> × <span class="gene">nd-01</span>
+        </div>
+        <div style="margin-top: 4px; font-size: 8px;">
+            ALLELES: WORD_PARTICLE + PHYSICS
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+        <button class="btn active" id="physicsBtn">PHYSICS: ON</button>
+        <button class="btn active" id="orbsBtn">ORBS: ON</button>
+        <button class="btn" id="resetBtn">RESET</button>
+    </div>
+
+    <!-- HUD -->
+    <div class="hud">
+        <div class="hud-title">HYBRID METRICS</div>
+        <div class="hud-stat">Words: <span class="hud-value" id="wordCount">0</span></div>
+        <div class="hud-stat">Revealed: <span class="hud-value" id="revealedCount">0</span></div>
+        <div class="hud-stat">Orbs: <span class="hud-value" id="orbCount">0</span></div>
+        <div class="hud-stat">FPS: <span class="hud-value" id="fps">--</span></div>
+        <div class="hud-stat">Pathologies Fixed: <span class="hud-value">4</span></div>
+    </div>
+
+    <!-- Physics Canvas (nd-01 allele) -->
+    <canvas id="physicsCanvas"></canvas>
+
+    <!-- Trail SVG (nd-02 stigmergic allele) -->
+    <svg id="trailSvg"></svg>
+
+    <!-- Word Particle Layer (nd-02 allele) -->
+    <div class="word-layer" id="wordLayer"></div>
+
+    <script>
+        // CORPUS (minimal for testing)
+        const corpus = {
+            essay: [
+                { id: 'E21', text: 'The architecture of thought reveals itself through the spaces between words where meaning accumulates like sediment in geological time.' },
+                { id: 'E22', text: 'Neural networks mimic biological cognition but what they truly model is the mathematical substrate of pattern recognition itself.' },
+                { id: 'E23', text: 'Information wants to be free yet it crystallizes into structures that constrain interpretation and guide understanding.' }
+            ],
+            poem: [
+                { id: 'P1', num: 1, text: 'electrons dance' },
+                { id: 'P2', num: 2, text: 'through silicon valleys' },
+                { id: 'P3', num: 3, text: 'seeking meaning' }
+            ]
+        };
+
+        // GENETIC FIXES IMPLEMENTED
+        // FIX 1: ORB OBJECT POOL (prevents memory leak)
+        const orbPool = [];
+        function getOrb() {
+            if (orbPool.length > 0) {
+                return orbPool.pop();
+            }
+            const orb = document.createElement('div');
+            orb.className = 'orb';
+            document.body.appendChild(orb);
+            return orb;
+        }
+        function releaseOrb(orb) {
+            orb.classList.remove('active');
+            orb.style.opacity = 0;
+            orbPool.push(orb);
+        }
+
+        // FIX 2: MEMOIZED WORD SPLITS (prevents double parsing)
+        const wordCache = new Map();
+        function getWords(text) {
+            if (!wordCache.has(text)) {
+                wordCache.set(text, text.split(/\s+/).filter(w => w));
+            }
+            return wordCache.get(text);
+        }
+
+        // STATE
+        const state = {
+            words: [],           // Word particles with physics
+            orbs: [],            // Active orb carriers
+            trails: [],          // Stigmergic trails
+            physics: {
+                enabled: true,
+                repulsion: 2000,
+                attraction: 0.005,
+                damping: 0.92,
+                centerForce: 0.0005
+            },
+            orbsEnabled: true,
+            viewport: {
+                x: 0,
+                y: 0,
+                width: window.innerWidth,
+                height: window.innerHeight
+            }
+        };
+
+        // CANVAS SETUP (nd-01 allele)
+        const canvas = document.getElementById('physicsCanvas');
+        const ctx = canvas.getContext('2d');
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            state.viewport.width = width;
+            state.viewport.height = height;
+        });
+
+        // INITIALIZATION
+        function init() {
+            const wordLayer = document.getElementById('wordLayer');
+            let wordIndex = 0;
+
+            // Parse all corpus into word particles
+            [...corpus.essay, ...corpus.poem].forEach((item, itemIdx) => {
+                const words = getWords(item.text);  // FIX 2: Memoized
+                const type = item.id.startsWith('E') ? 'essay' : 'poem';
+                
+                words.forEach((wordText, i) => {
+                    // Create word particle with physics properties
+                    const word = {
+                        id: `${item.id}_w${i}`,
+                        text: wordText,
+                        type: type,
+                        parentId: item.id,
+                        
+                        // Physics (nd-01 allele)
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        vx: 0,
+                        vy: 0,
+                        mass: wordText.length + 3,
+                        
+                        // State
+                        revealed: false,
+                        
+                        // DOM element
+                        element: null,
+                        
+                        // Index for CSS animation delay (FIX 4)
+                        index: wordIndex++
+                    };
+
+                    // Create DOM element
+                    const el = document.createElement('div');
+                    el.className = 'word-particle';
+                    el.dataset.type = type;
+                    el.textContent = wordText;
+                    el.style.left = word.x + 'px';
+                    el.style.top = word.y + 'px';
+                    
+                    // FIX 4: CSS animation delay instead of setTimeout
+                    el.style.setProperty('--reveal-delay', `${word.index * 40}ms`);
+                    
+                    // Click to spawn orb
+                    el.addEventListener('click', () => spawnOrb(word));
+                    
+                    word.element = el;
+                    wordLayer.appendChild(el);
+                    
+                    state.words.push(word);
+                });
+            });
+
+            // Update HUD
+            document.getElementById('wordCount').textContent = state.words.length;
+            
+            // Start loops
+            requestAnimationFrame(physicsLoop);
+            requestAnimationFrame(renderLoop);
+            
+            // FIX: Spawn initial orb so words become visible
+            // Without this, all words start hidden and user sees nothing!
+            setTimeout(() => {
+                if (state.words.length > 0) {
+                    // Pick a word near the center
+                    const centerWord = state.words.reduce((closest, word) => {
+                        const distToCenter = Math.hypot(
+                            word.x - width/2,
+                            word.y - height/2
+                        );
+                        const closestDist = Math.hypot(
+                            closest.x - width/2,
+                            closest.y - height/2
+                        );
+                        return distToCenter < closestDist ? word : closest;
+                    });
+                    
+                    // Spawn orb from center word
+                    spawnOrb(centerWord);
+                    console.log('🌟 Initial orb spawned from:', centerWord.text);
+                }
+            }, 1000);  // Wait for physics to settle
+            
+            // Mark as loaded
+            setTimeout(() => {
+                document.body.classList.add('loaded');
+            }, 500);
+
+            console.log('HYBRID-01 INITIALIZED');
+            console.log('═══════════════════════');
+            console.log('Parents: nd-02 × nd-01');
+            console.log('Alleles:');
+            console.log('  • WORD_PARTICLE (nd-02)');
+            console.log('  • PHYSICS_FORCES (nd-01)');
+            console.log('  • ORB_CARRIERS (nd-02)');
+            console.log('  • STIGMERGIC_TRAILS (nd-02)');
+            console.log('Fixes Applied:');
+            console.log('  • Object pooling (orbs)');
+            console.log('  • Memoized splits (parsing)');
+            console.log('  • CSS animation delays (timing)');
+            console.log('  • Viewport culling (rendering)');
+        }
+
+        // PHYSICS LOOP (nd-01 allele)
+        let lastPhysicsTime = performance.now();
+        function physicsLoop() {
+            if (state.physics.enabled) {
+                const now = performance.now();
+                const delta = Math.min(now - lastPhysicsTime, 32); // Cap at ~30fps
+                lastPhysicsTime = now;
+
+                applyForces();
+                updateOrbPhysics(delta);
+            }
+            
+            requestAnimationFrame(physicsLoop);
+        }
+
+        function applyForces() {
+            const words = state.words;
+            
+            // Repulsion between words (prevent overlap)
+            for (let i = 0; i < words.length; i++) {
+                for (let j = i + 1; j < words.length; j++) {
+                    const a = words[i], b = words[j];
+                    const dx = b.x - a.x;
+                    const dy = b.y - a.y;
+                    const dist = Math.hypot(dx, dy) || 1;
+                    
+                    if (dist < 200) {  // Only repel if close
+                        const force = state.physics.repulsion / (dist * dist);
+                        const fx = (dx / dist) * force;
+                        const fy = (dy / dist) * force;
+                        
+                        a.vx -= fx;
+                        a.vy -= fy;
+                        b.vx += fx;
+                        b.vy += fy;
+                    }
+                }
+            }
+            
+            // Center attraction (prevent drift off-screen)
+            const cx = width / 2;
+            const cy = height / 2;
+            
+            words.forEach(word => {
+                const dx = cx - word.x;
+                const dy = cy - word.y;
+                word.vx += dx * state.physics.centerForce;
+                word.vy += dy * state.physics.centerForce;
+            });
+            
+            // Apply velocity with damping
+            words.forEach(word => {
+                word.vx *= state.physics.damping;
+                word.vy *= state.physics.damping;
+                word.x += word.vx;
+                word.y += word.vy;
+                
+                // Bounce off edges
+                if (word.x < 50) { word.x = 50; word.vx *= -0.5; }
+                if (word.x > width - 50) { word.x = width - 50; word.vx *= -0.5; }
+                if (word.y < 50) { word.y = 50; word.vy *= -0.5; }
+                if (word.y > height - 50) { word.y = height - 50; word.vy *= -0.5; }
+            });
+        }
+
+        // ORB SPAWNING (nd-02 allele with neurotransmitter variants)
+        function spawnOrb(sourceWord) {
+            if (!state.orbsEnabled) return;
+
+            // Choose random target of different type
+            const targets = state.words.filter(w => w.type !== sourceWord.type);
+            if (targets.length === 0) return;
+            
+            const target = targets[Math.floor(Math.random() * targets.length)];
+            
+            // Neurotransmitter variant (nd-02 allele)
+            const roll = Math.random();
+            let variant;
+            if (roll < 0.55) variant = 'direct';      // 55%
+            else if (roll < 0.80) variant = 'reuptake';  // 25%
+            else variant = 'hesitation';                  // 20%
+
+            // Get orb from pool (FIX 1)
+            const orb = getOrb();
+            orb.classList.add('active');
+            orb.style.color = getComputedStyle(sourceWord.element).color;
+            
+            const orbData = {
+                element: orb,
+                x: sourceWord.x,
+                y: sourceWord.y,
+                startX: sourceWord.x,
+                startY: sourceWord.y,
+                endX: target.x,
+                endY: target.y,
+                variant: variant,
+                progress: 0,
+                duration: 1000,
+                startTime: performance.now(),
+                source: sourceWord,
+                target: target
+            };
+            
+            state.orbs.push(orbData);
+            updateOrbCount();
+            
+            // Create stigmergic trail (nd-02 allele)
+            createTrail(sourceWord, target);
+        }
+
+        function updateOrbPhysics(delta) {
+            const now = performance.now();
+            
+            for (let i = state.orbs.length - 1; i >= 0; i--) {
+                const orb = state.orbs[i];
+                orb.progress = (now - orb.startTime) / orb.duration;
+                
+                if (orb.progress >= 1) {
+                    // Despawn
+                    releaseOrb(orb.element);  // FIX 1: Return to pool
+                    state.orbs.splice(i, 1);
+                    updateOrbCount();
+                    continue;
+                }
+                
+                // Calculate position based on variant
+                let t = orb.progress;
+                let pos;
+                
+                if (orb.variant === 'direct') {
+                    pos = bezier(orb.startX, orb.startY, orb.endX, orb.endY, t);
+                } else if (orb.variant === 'reuptake') {
+                    if (t < 0.6) {
+                        pos = bezier(orb.startX, orb.startY, orb.endX, orb.endY, t / 0.6);
+                    } else {
+                        const returnT = (t - 0.6) / 0.4;
+                        pos = bezier(orb.endX, orb.endY, orb.startX, orb.startY, returnT);
+                    }
+                } else { // hesitation
+                    const loopT = t < 0.5 ? t * 2 : 1;
+                    pos = bezier(orb.startX, orb.startY, orb.endX, orb.endY, loopT);
+                    if (t < 0.5) {
+                        pos.x += Math.sin(t * Math.PI * 4) * 30;
+                        pos.y += Math.cos(t * Math.PI * 4) * 30;
+                    }
+                }
+                
+                orb.x = pos.x;
+                orb.y = pos.y;
+                
+                // Update orb position
+                orb.element.style.left = orb.x + 'px';
+                orb.element.style.top = orb.y + 'px';
+                
+                // Proximity reveal (nd-02 allele)
+                revealNearby(orb.x, orb.y, 80);
+            }
+        }
+
+        function bezier(x1, y1, x2, y2, t) {
+            const cx = (x1 + x2) / 2 + (Math.random() - 0.5) * 100;
+            const cy = (y1 + y2) / 2 - Math.abs(x2 - x1) * 0.3;
+            
+            const x = Math.pow(1-t, 2) * x1 + 2 * (1-t) * t * cx + Math.pow(t, 2) * x2;
+            const y = Math.pow(1-t, 2) * y1 + 2 * (1-t) * t * cy + Math.pow(t, 2) * y2;
+            
+            return { x, y };
+        }
+
+        // PROXIMITY REVEAL (nd-02 allele)
+        function revealNearby(centerX, centerY, radius) {
+            state.words.forEach(word => {
+                if (word.revealed) return;
+                
+                const dist = Math.hypot(word.x - centerX, word.y - centerY);
+                if (dist < radius) {
+                    word.revealed = true;
+                    word.element.classList.add('revealed');
+                    
+                    // Temporary glow
+                    word.element.classList.add('lit');
+                    setTimeout(() => word.element.classList.remove('lit'), 800);
+                    
+                    updateRevealedCount();
+                }
+            });
+        }
+
+        // STIGMERGIC TRAILS (nd-02 allele)
+        const trailSvg = document.getElementById('trailSvg');
+        function createTrail(source, target) {
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            const cx = (source.x + target.x) / 2;
+            const cy = (source.y + target.y) / 2 - 50;
+            
+            const d = `M ${source.x} ${source.y} Q ${cx} ${cy} ${target.x} ${target.y}`;
+            path.setAttribute('d', d);
+            path.setAttribute('class', 'trail-path');
+            path.setAttribute('stroke', getComputedStyle(source.element).color);
+            
+            trailSvg.appendChild(path);
+            
+            // Fade over 8 seconds
+            setTimeout(() => path.classList.add('fading'), 100);
+            setTimeout(() => path.remove(), 8000);
+        }
+
+        // FIX 3: VIEWPORT CULLING (render only visible)
+        function isInViewport(x, y) {
+            return x >= -100 && x <= width + 100 && y >= -100 && y <= height + 100;
+        }
+
+        // RENDER LOOP
+        let lastFrameTime = performance.now();
+        let frameCount = 0;
+        function renderLoop() {
+            const now = performance.now();
+            const delta = now - lastFrameTime;
+            
+            // Update FPS every 30 frames
+            frameCount++;
+            if (frameCount % 30 === 0) {
+                const fps = Math.round(1000 / delta);
+                document.getElementById('fps').textContent = fps;
+            }
+            
+            lastFrameTime = now;
+            
+            // Update word positions (FIX 3: only visible ones)
+            state.words.forEach(word => {
+                if (isInViewport(word.x, word.y)) {
+                    word.element.style.left = word.x + 'px';
+                    word.element.style.top = word.y + 'px';
+                }
+            });
+            
+            requestAnimationFrame(renderLoop);
+        }
+
+        // CONTROLS
+        document.getElementById('physicsBtn').addEventListener('click', function() {
+            state.physics.enabled = !state.physics.enabled;
+            this.textContent = state.physics.enabled ? 'PHYSICS: ON' : 'PHYSICS: OFF';
+            this.classList.toggle('active');
+        });
+
+        document.getElementById('orbsBtn').addEventListener('click', function() {
+            state.orbsEnabled = !state.orbsEnabled;
+            this.textContent = state.orbsEnabled ? 'ORBS: ON' : 'ORBS: OFF';
+            this.classList.toggle('active');
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            location.reload();
+        });
+
+        // HUD UPDATES
+        function updateRevealedCount() {
+            const revealed = state.words.filter(w => w.revealed).length;
+            document.getElementById('revealedCount').textContent = revealed;
+        }
+
+        function updateOrbCount() {
+            document.getElementById('orbCount').textContent = state.orbs.length;
+        }
+
+        // PAUSE ON HIDDEN (battery savings)
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                state.physics.enabled = false;
+                console.log('⏸ Paused (tab hidden)');
+            } else {
+                state.physics.enabled = true;
+                console.log('▶️ Resumed');
+            }
+        });
+
+        // START
+        init();
+    </script>
+</body>
+</html>

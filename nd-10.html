@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IMAGE-JAR - Words Form the Picture (nd-10)</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: #0a0a0a; 
+            color: #e0e0e0; 
+            font-family: 'Monaco', monospace;
+            overflow: hidden;
+        }
+        
+        #canvas { 
+            display: block; 
+            cursor: grab;
+        }
+        
+        #canvas:active {
+            cursor: grabbing;
+        }
+        
+        #loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #44ff44;
+            font-size: 14px;
+            text-align: center;
+        }
+        
+        #loading.hidden {
+            display: none;
+        }
+        
+        /* Genetic Badge */
+        .badge {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(10,10,10,0.95);
+            border: 1px solid #44ff44;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 9px;
+            text-align: center;
+            z-index: 100;
+            pointer-events: none;
+        }
+        
+        .badge-title {
+            color: #44ff44;
+            font-weight: bold;
+            margin-bottom: 6px;
+        }
+        
+        .badge-formula {
+            color: #888;
+            font-size: 8px;
+            margin-bottom: 6px;
+        }
+        
+        .badge-traits {
+            color: #666;
+            font-size: 7px;
+            border-top: 1px solid #333;
+            padding-top: 6px;
+        }
+        
+        /* Controls */
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10,10,10,0.95);
+            border: 1px solid #44ff44;
+            padding: 12px 20px;
+            border-radius: 12px;
+            font-size: 10px;
+            text-align: center;
+            z-index: 100;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        🧬 ANALYZING IMAGE...<br>
+        Extracting pixel data<br>
+        Positioning words
+    </div>
+    
+    <canvas id="canvas"></canvas>
+    
+    <!-- Genetic Badge -->
+    <div class="badge">
+        <div class="badge-title">IMAGE-JAR (nd-10)</div>
+        <div class="badge-formula">
+            nd-09 × Computer Vision × Image Analysis
+        </div>
+        <div class="badge-traits">
+            WORDS FORM THE PICTURE<br>
+            JAR WIREFRAME • 3D DEPTH<br>
+            DRAG TO ROTATE • CLICK TO FIRE
+        </div>
+    </div>
+    
+    <!-- Controls -->
+    <div class="controls">
+        DRAG TO ROTATE • CLICK TEXT TO FIRE NEURONS • SCROLL TO ZOOM
+    </div>
+
+    <script>
+        // IMAGE-JAR ORGANISM - Words arranged by image analysis
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const loadingEl = document.getElementById('loading');
+        
+        let width, height, centerX, centerY;
+        let rotation = 0;
+        let scale = 1.5; // Start zoomed in
+        let isDragging = false;
+        let lastMouseX = 0;
+        
+        // Image analysis
+        const imageData = [];
+        let imageLoaded = false;
+        
+        // Word particles
+        const wordParticles = [];
+        
+        // Audio system
+        let audioContext;
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+        
+        function playTone(frequency, duration, volume = 0.03) {
+            if (!audioContext) return;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.frequency.value = frequency;
+            gain.gain.value = volume;
+            osc.start();
+            osc.stop(audioContext.currentTime + duration);
+        }
+        
+        // Initialize
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+            
+            // Mouse events
+            canvas.addEventListener('mousedown', onMouseDown);
+            canvas.addEventListener('mousemove', onMouseMove);
+            canvas.addEventListener('mouseup', onMouseUp);
+            canvas.addEventListener('click', onClick);
+            canvas.addEventListener('wheel', onWheel);
+            
+            // Touch events
+            canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+            canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+            canvas.addEventListener('touchend', onTouchEnd);
+            
+            // Load and analyze image
+            loadImage();
+            
+            console.log('%c🏺 IMAGE-JAR BORN', 'font-size: 16px; color: #44ff44; font-weight: bold;');
+            console.log('Parents: nd-09 (fake 3D) × Computer Vision (image analysis)');
+            console.log('Features: Words positioned by image brightness and color');
+        }
+        
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            centerX = width / 2;
+            centerY = height / 2;
+        }
+        
+        function loadImage() {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = function() {
+                analyzeImage(img);
+            };
+            img.onerror = function(err) {
+                console.error('Failed to load image:', err);
+                console.warn('Using fallback synthetic jar shape...');
+                loadingEl.innerHTML = '⚠️ IMAGE LOAD FAILED<br>Using synthetic jar shape';
+                
+                // Generate synthetic jar shape data
+                generateSyntheticJar();
+                
+                setTimeout(() => {
+                    imageLoaded = true;
+                    loadingEl.classList.add('hidden');
+                    animate();
+                }, 1000);
+            };
+            // Load the jar image - encode spaces in filename
+            img.src = 'coolradio_cinematic_landscape_mason_jar_on_a_hill_the_wildern_05a9b20b-2bed-4dc2-b5e8-05653e0b8650_3%20(1).png';
+        }
+        
+        function generateSyntheticJar() {
+            console.log('🏺 Generating synthetic jar shape...');
+            
+            // Generate jar ONLY (no hill - words must be inside jar)
+            const gridSize = 150; // Higher resolution
+            
+            for (let y = 0; y < gridSize; y++) {
+                for (let x = 0; x < gridSize; x++) {
+                    const nx = (x / gridSize) - 0.5;
+                    const ny = (y / gridSize) - 0.5;
+                    
+                    // Distance from center for cylindrical check
+                    const distFromCenter = Math.abs(nx);
+                    
+                    // Jar shape ONLY - wider and full height to match wireframe
+                    const jarWidth = 0.18; // Match visual jar width
+                    const jarTop = -0.5;
+                    const jarBottom = 0.4;
+                    
+                    // ONLY words inside jar cylinder
+                    const isJar = distFromCenter < jarWidth && ny > jarTop && ny < jarBottom;
+                    
+                    // Only create pixels inside jar
+                    if (isJar) {
+                        // Vary colors by height for visual interest
+                        const heightFactor = (ny - jarTop) / (jarBottom - jarTop); // 0 to 1
+                        
+                        // Gradient from cyan (top) to golden (bottom)
+                        const r = 180 + heightFactor * 70 + Math.random() * 30;
+                        const g = 200 + heightFactor * 40 + Math.random() * 30;
+                        const b = 240 - heightFactor * 100 + Math.random() * 30;
+                        
+                        const brightness = (r + g + b) / 3;
+                        
+                        imageData.push({
+                            x: nx,
+                            y: ny,
+                            r, g, b,
+                            a: 255,
+                            brightness,
+                            density: 255 - brightness
+                        });
+                    }
+                }
+            }
+            
+            console.log(`✓ Generated ${imageData.length} synthetic pixels`);
+            createWordParticlesFromImage();
+        }
+        
+        function analyzeImage(img) {
+            console.log('📸 Analyzing image:', img.width, 'x', img.height);
+            
+            // Create temporary canvas for analysis
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            // Sample at lower resolution for performance
+            const sampleWidth = 120;
+            const sampleHeight = Math.floor(img.height * (sampleWidth / img.width));
+            
+            tempCanvas.width = sampleWidth;
+            tempCanvas.height = sampleHeight;
+            
+            // Draw image
+            tempCtx.drawImage(img, 0, 0, sampleWidth, sampleHeight);
+            
+            // Get pixel data
+            const pixels = tempCtx.getImageData(0, 0, sampleWidth, sampleHeight);
+            
+            console.log('🔍 Extracting pixel data...');
+            
+            // Analyze each pixel
+            for (let y = 0; y < sampleHeight; y++) {
+                for (let x = 0; x < sampleWidth; x++) {
+                    const i = (y * sampleWidth + x) * 4;
+                    const r = pixels.data[i];
+                    const g = pixels.data[i + 1];
+                    const b = pixels.data[i + 2];
+                    const a = pixels.data[i + 3];
+                    
+                    // Calculate brightness (0-255)
+                    const brightness = (r + g + b) / 3;
+                    
+                    // Normalize coordinates (-0.5 to 0.5)
+                    const nx = (x / sampleWidth) - 0.5;
+                    const ny = (y / sampleHeight) - 0.5;
+                    
+                    // Store pixel data
+                    imageData.push({
+                        x: nx,
+                        y: ny,
+                        r, g, b, a,
+                        brightness,
+                        density: 255 - brightness // Darker = more dense
+                    });
+                }
+            }
+            
+            console.log(`✓ Analyzed ${imageData.length} pixels`);
+            
+            // Create word particles based on image
+            createWordParticlesFromImage();
+            
+            imageLoaded = true;
+            loadingEl.classList.add('hidden');
+            
+            // Start animation
+            animate();
+        }
+        
+        function createWordParticlesFromImage() {
+            const text = `
+                The earliest examples of ekphrastic poetry are not it seems
+                principally focused on painting but on utilitarian objects
+                that happen to have ornamental or symbolic representations
+                attached to them like shields cups vessels pottery
+                I placed a jar in Tennessee
+                And round it was upon a hill
+                It made the slovenly wilderness
+                surround that hill with tangled vines
+                The wilderness rose up to it
+                and sprawled around no longer wild
+                The jar was round upon the ground
+                and tall and of a port in air
+                It took dominion everywhere
+                The jar was gray and bare
+                It did not give of bird or bush
+                Like nothing else in Tennessee
+                Words curve around the cylindrical surface
+                wrapping in horizontal bands that spiral
+                through three dimensional space creating depth
+                and perspective as they rotate with the jar
+                Each line a different color red green blue
+                jumbled together like a typographic cylinder
+                Dense text wraps continuously around
+                creating a solid block of language
+                visible from all angles as you spin
+                the jar revealing new words constantly
+                Neural firing propagates through bands
+                lighting up neighborhoods of meaning
+                as neurons activate across the surface
+                of this textual container holding memory
+            `.trim();
+            
+            const words = text.split(/\s+/);
+            
+            console.log(`📝 Distributing ${words.length} words across image...`);
+            
+            // Sort pixels by density (darkest first - jar, hill, grass)
+            const densePixels = imageData
+                .filter(p => p.density > 50) // Skip sky (too bright)
+                .sort((a, b) => b.density - a.density);
+            
+            console.log(`🎯 Using ${densePixels.length} dense pixels for word placement`);
+            
+            // Distribute words across dense pixels
+            words.forEach((word, i) => {
+                // Pick pixel (cycle through if more words than pixels)
+                const pixel = densePixels[i % densePixels.length];
+                
+                if (!pixel) return;
+                
+                // Small jitter to keep words inside jar boundaries
+                const jitterX = (Math.random() - 0.5) * 0.02; // Small X jitter
+                const jitterY = (Math.random() - 0.5) * 0.05; // Small Y jitter
+                
+                // Random depth (Z) INSIDE jar radius
+                const z = (Math.random() - 0.5) * 0.15; // Keep inside cylinder
+                
+                wordParticles.push({
+                    word,
+                    x: pixel.x + jitterX,
+                    y: pixel.y + jitterY,
+                    z,
+                    r: pixel.r,
+                    g: pixel.g,
+                    b: pixel.b,
+                    brightness: pixel.brightness,
+                    scale: 1.0,
+                    opacity: 0.8,
+                    firing: false,
+                    firingTime: 0,
+                    wordIndex: i
+                });
+            });
+            
+            console.log(`✓ Created ${wordParticles.length} word particles`);
+        }
+        
+        // Draw jar wireframe
+        function drawJarWireframe() {
+            const jarWidth = 0.2; // WIDER jar
+            const jarTop = -0.5;
+            const jarBottom = 0.4;
+            const segments = 32; // Smoothness of curves
+            
+            ctx.strokeStyle = 'rgba(100, 255, 100, 0.4)';
+            ctx.lineWidth = 2.5;
+            
+            // Draw 4 vertical ribs (at 0°, 90°, 180°, 270°)
+            for (let i = 0; i < 4; i++) {
+                const angle = (i / 4) * Math.PI * 2;
+                
+                ctx.beginPath();
+                let firstPoint = true;
+                
+                for (let j = 0; j <= segments; j++) {
+                    const t = j / segments;
+                    const y = jarTop + (jarBottom - jarTop) * t;
+                    const x = Math.cos(angle + rotation) * jarWidth;
+                    const z = Math.sin(angle + rotation) * jarWidth;
+                    
+                    const proj = project3D(x, y, z, rotation);
+                    
+                    if (firstPoint) {
+                        ctx.moveTo(proj.screenX, proj.screenY);
+                        firstPoint = false;
+                    } else {
+                        ctx.lineTo(proj.screenX, proj.screenY);
+                    }
+                }
+                ctx.stroke();
+            }
+            
+            // Draw ellipses (top and bottom) - brighter
+            ctx.strokeStyle = 'rgba(100, 255, 100, 0.5)';
+            ctx.lineWidth = 3;
+            
+            for (let yPos of [jarTop, jarBottom]) {
+                ctx.beginPath();
+                let firstPoint = true;
+                
+                for (let i = 0; i <= segments; i++) {
+                    const angle = (i / segments) * Math.PI * 2;
+                    const x = Math.cos(angle + rotation) * jarWidth;
+                    const z = Math.sin(angle + rotation) * jarWidth;
+                    const y = yPos;
+                    
+                    const proj = project3D(x, y, z, rotation);
+                    
+                    if (firstPoint) {
+                        ctx.moveTo(proj.screenX, proj.screenY);
+                        firstPoint = false;
+                    } else {
+                        ctx.lineTo(proj.screenX, proj.screenY);
+                    }
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+            
+            // Draw horizontal guide rings to show full height
+            ctx.strokeStyle = 'rgba(100, 255, 100, 0.15)';
+            ctx.lineWidth = 1;
+            
+            for (let ring = 0; ring <= 6; ring++) {
+                const t = ring / 6;
+                const yPos = jarTop + (jarBottom - jarTop) * t;
+                
+                ctx.beginPath();
+                let firstPoint = true;
+                
+                for (let i = 0; i <= segments; i++) {
+                    const angle = (i / segments) * Math.PI * 2;
+                    const x = Math.cos(angle + rotation) * jarWidth;
+                    const z = Math.sin(angle + rotation) * jarWidth;
+                    const y = yPos;
+                    
+                    const proj = project3D(x, y, z, rotation);
+                    
+                    if (firstPoint) {
+                        ctx.moveTo(proj.screenX, proj.screenY);
+                        firstPoint = false;
+                    } else {
+                        ctx.lineTo(proj.screenX, proj.screenY);
+                    }
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+        }
+        
+        // 3D projection
+        function project3D(x, y, z, rotationY) {
+            // Rotate around Y axis
+            const cos = Math.cos(rotationY);
+            const sin = Math.sin(rotationY);
+            
+            const rotX = x * cos - z * sin;
+            const rotZ = x * sin + z * cos;
+            
+            // Perspective projection
+            const perspective = 800 / (800 + rotZ * 300);
+            const scale3D = 400; // Scale factor
+            
+            const screenX = centerX + rotX * scale3D * scale * perspective;
+            const screenY = centerY + y * scale3D * scale * perspective;
+            const depth = rotZ;
+            const size = scale * perspective;
+            
+            // Opacity based on depth
+            const opacity = Math.max(0, Math.min(1, (rotZ + 0.5)));
+            
+            return { screenX, screenY, depth, size, opacity };
+        }
+        
+        // Render loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            if (!imageLoaded) return;
+            
+            // Clear
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillRect(0, 0, width, height);
+            
+            // Auto-rotate slightly
+            if (!isDragging) {
+                rotation += 0.002;
+            }
+            
+            // Draw jar wireframe FIRST (behind text)
+            drawJarWireframe();
+            
+            // Sort by depth (back to front)
+            const sorted = [...wordParticles].sort((a, b) => {
+                const projA = project3D(a.x, a.y, a.z, rotation);
+                const projB = project3D(b.x, b.y, b.z, rotation);
+                return projA.depth - projB.depth;
+            });
+            
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            // Draw words
+            sorted.forEach(particle => {
+                const proj = project3D(particle.x, particle.y, particle.z, rotation);
+                
+                // Skip if behind viewer
+                if (proj.depth < -0.3) return;
+                
+                // Calculate opacity - much brighter!
+                const alpha = Math.min(1.0, proj.opacity * particle.opacity * 1.5);
+                if (alpha < 0.1) return;
+                
+                // Calculate size
+                const baseFontSize = 14; // Larger
+                const fontSize = baseFontSize * proj.size * particle.scale;
+                ctx.font = `bold ${Math.round(fontSize)}px Monaco`; // Bold for visibility
+                
+                // Maximum brightness - mix with white
+                const brightR = Math.min(255, particle.r * 0.3 + 200);
+                const brightG = Math.min(255, particle.g * 0.3 + 200);
+                const brightB = Math.min(255, particle.b * 0.3 + 220);
+                
+                // Strong outer glow
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = `rgba(${brightR}, ${brightG}, ${brightB}, 0.9)`;
+                
+                // Draw darker stroke first (outline)
+                ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * 0.8})`;
+                ctx.lineWidth = 2;
+                ctx.strokeText(particle.word, proj.screenX, proj.screenY);
+                
+                // Draw bright fill
+                ctx.fillStyle = `rgba(${brightR}, ${brightG}, ${brightB}, ${alpha})`;
+                ctx.fillText(particle.word, proj.screenX, proj.screenY);
+                
+                // Reset shadow
+                ctx.shadowBlur = 0;
+                
+                // Update firing animation
+                if (particle.firing) {
+                    const elapsed = Date.now() - particle.firingTime;
+                    const progress = elapsed / 300;
+                    
+                    if (progress < 1) {
+                        particle.scale = 1 + Math.sin(progress * Math.PI) * 0.3;
+                        particle.opacity = 0.8 + Math.sin(progress * Math.PI) * 0.2;
+                    } else {
+                        particle.scale = 1.0;
+                        particle.opacity = 0.8;
+                        particle.firing = false;
+                    }
+                }
+            });
+        }
+        
+        // Mouse events
+        function onMouseDown(e) {
+            isDragging = true;
+            lastMouseX = e.clientX;
+        }
+        
+        function onMouseMove(e) {
+            if (isDragging) {
+                const deltaX = e.clientX - lastMouseX;
+                rotation += deltaX * 0.01;
+                lastMouseX = e.clientX;
+            }
+        }
+        
+        function onMouseUp() {
+            isDragging = false;
+        }
+        
+        function onClick(e) {
+            initAudio();
+            
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            
+            // Find clicked word
+            let clickedWord = null;
+            let minDist = 30;
+            
+            wordParticles.forEach(particle => {
+                const proj = project3D(particle.x, particle.y, particle.z, rotation);
+                if (proj.depth < -0.3) return;
+                
+                const dist = Math.sqrt(
+                    Math.pow(mouseX - proj.screenX, 2) + 
+                    Math.pow(mouseY - proj.screenY, 2)
+                );
+                
+                if (dist < minDist) {
+                    minDist = dist;
+                    clickedWord = particle;
+                }
+            });
+            
+            if (clickedWord) {
+                fireNeuron(clickedWord);
+            }
+        }
+        
+        function fireNeuron(particle) {
+            // Audio based on brightness
+            const freq = particle.brightness > 150 ? 440 : particle.brightness > 100 ? 523 : 349;
+            playTone(freq, 0.03, 0.04);
+            
+            // Visual firing
+            particle.firing = true;
+            particle.firingTime = Date.now();
+            
+            // Propagate to nearby words
+            setTimeout(() => {
+                propagateFire(particle);
+            }, 50);
+        }
+        
+        function propagateFire(startParticle) {
+            const neighbors = wordParticles.filter(p => {
+                const dist = Math.sqrt(
+                    Math.pow(p.x - startParticle.x, 2) +
+                    Math.pow(p.y - startParticle.y, 2) +
+                    Math.pow(p.z - startParticle.z, 2)
+                );
+                return dist < 0.15 && p !== startParticle;
+            });
+            
+            neighbors.forEach((neighbor, i) => {
+                setTimeout(() => {
+                    neighbor.firing = true;
+                    neighbor.firingTime = Date.now();
+                    playTone(220, 0.015, 0.02);
+                }, i * 50);
+            });
+        }
+        
+        function onWheel(e) {
+            e.preventDefault();
+            scale += e.deltaY * -0.001;
+            scale = Math.max(0.5, Math.min(3.0, scale));
+        }
+        
+        // Touch events
+        function onTouchStart(e) {
+            e.preventDefault();
+            if (e.touches.length === 1) {
+                isDragging = true;
+                lastMouseX = e.touches[0].clientX;
+            }
+        }
+        
+        function onTouchMove(e) {
+            e.preventDefault();
+            if (isDragging && e.touches.length === 1) {
+                const deltaX = e.touches[0].clientX - lastMouseX;
+                rotation += deltaX * 0.01;
+                lastMouseX = e.touches[0].clientX;
+            }
+        }
+        
+        function onTouchEnd(e) {
+            e.preventDefault();
+            isDragging = false;
+        }
+        
+        // Initialize
+        init();
+    </script>
+</body>
+</html>

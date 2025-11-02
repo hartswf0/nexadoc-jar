@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Text Automata - Living Letters on a Jar (nd-14)</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body { 
+            background: #000; 
+            color: #0f0; 
+            font-family: 'Monaco', monospace;
+            overflow: hidden;
+            touch-action: none;
+        }
+        
+        #canvas { 
+            display: block; 
+            cursor: grab;
+        }
+        
+        #canvas:active { cursor: grabbing; }
+        
+        .controls {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.9);
+            border: 1px solid #0f0;
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 11px;
+            z-index: 100;
+        }
+        
+        .btn {
+            background: rgba(0, 255, 0, 0.1);
+            border: 1px solid #0f0;
+            color: #0f0;
+            padding: 8px 12px;
+            margin: 4px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-family: 'Monaco', monospace;
+            font-size: 10px;
+        }
+        
+        .btn:hover {
+            background: rgba(0, 255, 0, 0.2);
+        }
+        
+        .btn.active {
+            background: rgba(0, 255, 0, 0.3);
+            box-shadow: 0 0 10px #0f0;
+        }
+        
+        .stats {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.9);
+            border: 1px solid #0f0;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 10px;
+            z-index: 100;
+        }
+        
+        .stat { margin: 4px 0; }
+        .stat-value { color: #0ff; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div class="controls">
+        <div style="margin-bottom: 10px; font-weight: bold; color: #0ff;">TEXT AUTOMATA</div>
+        <button class="btn active" id="runBtn">RUNNING</button>
+        <button class="btn" id="clearBtn">CLEAR</button>
+        <button class="btn" id="randomBtn">RANDOM SEED</button>
+        <div style="margin-top: 10px;">
+            <button class="btn" id="gliderBtn">Add Glider</button>
+            <button class="btn" id="pulseBtn">Add Pulsar</button>
+            <button class="btn" id="spaceshipBtn">Add Spaceship</button>
+        </div>
+    </div>
+    
+    <div class="stats">
+        <div class="stat">CELLS: <span class="stat-value" id="cellCount">0</span></div>
+        <div class="stat">ALIVE: <span class="stat-value" id="aliveCount">0</span></div>
+        <div class="stat">GEN: <span class="stat-value" id="generation">0</span></div>
+        <div class="stat">FPS: <span class="stat-value" id="fps">60</span></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width, height, centerX, centerY;
+        let rotation = 0;
+        let scale = 2.0;
+        let isDragging = false;
+        let lastMouseX = 0;
+        
+        // Corpus from stig.html
+        const corpus = [
+            "The earliest examples of ekphrastic poetry are not principally focused on painting, but on utilitarian objects that happen to have ornamental or symbolic visual representations attached to them.",
+            "I'd like to begin with Wallace Stevens's \"Anecdote of a Jar\" - a very late and pure example of ekphrastic poetry.",
+            "Stevens's poem provides an allegory and a critique of its own generic identity and might almost be seen as a parody of the classical ekphrastic object.",
+            "I placed a jar in Tennessee, and round it was, upon a hill.",
+            "It made the slovenly wilderness surround that hill.",
+            "The wilderness rose up to it, and sprawled around, no longer wild."
+        ];
+        
+        const fullText = corpus.join(' ');
+        
+        // Cylindrical cellular automata grid
+        const GRID_WIDTH = 64;  // Around circumference
+        const GRID_HEIGHT = 48; // Vertical height
+        let grid = [];
+        let nextGrid = [];
+        let charGrid = []; // Maps each cell to a character
+        let glowGrid = []; // Glow intensity per cell (stigmergic trail)
+        let revealGrid = []; // How revealed each cell is
+        
+        // Simulation state
+        let running = true;
+        let generation = 0;
+        let fps = 60;
+        let lastFrameTime = performance.now();
+        let frameCount = 0;
+        
+        // Jar dimensions
+        const JAR_RADIUS = 0.3;
+        const JAR_TOP = -0.5;
+        const JAR_BOTTOM = 0.5;
+        const JAR_HEIGHT = JAR_BOTTOM - JAR_TOP;
+        
+        // Initialize grids
+        function initGrids() {
+            grid = Array(GRID_HEIGHT).fill(null).map(() => Array(GRID_WIDTH).fill(0));
+            nextGrid = Array(GRID_HEIGHT).fill(null).map(() => Array(GRID_WIDTH).fill(0));
+            
+            // Map characters to grid cells (one char per cell)
+            charGrid = [];
+            glowGrid = [];
+            revealGrid = [];
+            let charIndex = 0;
+            for (let y = 0; y < GRID_HEIGHT; y++) {
+                charGrid[y] = [];
+                glowGrid[y] = [];
+                revealGrid[y] = [];
+                for (let x = 0; x < GRID_WIDTH; x++) {
+                    charGrid[y][x] = fullText[charIndex % fullText.length] || ' ';
+                    glowGrid[y][x] = 0; // Start with no glow
+                    revealGrid[y][x] = 0; // Start unrevealed
+                    charIndex++;
+                }
+            }
+            
+            generation = 0;
+            document.getElementById('generation').textContent = '0';
+            document.getElementById('cellCount').textContent = GRID_WIDTH * GRID_HEIGHT;
+        }
+        
+        // Cylindrical neighbors (wraps horizontally, bounded vertically)
+        function countNeighbors(x, y) {
+            let count = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (dx === 0 && dy === 0) continue;
+                    
+                    const ny = y + dy;
+                    const nx = (x + dx + GRID_WIDTH) % GRID_WIDTH; // Wrap horizontally
+                    
+                    if (ny >= 0 && ny < GRID_HEIGHT) {
+                        count += grid[ny][nx];
+                    }
+                }
+            }
+            return count;
+        }
+        
+        // Conway's Game of Life rules + stigmergic illumination
+        function updateGrid() {
+            if (!running) return;
+            
+            let aliveCount = 0;
+            
+            for (let y = 0; y < GRID_HEIGHT; y++) {
+                for (let x = 0; x < GRID_WIDTH; x++) {
+                    const neighbors = countNeighbors(x, y);
+                    const alive = grid[y][x];
+                    
+                    // Game of Life rules
+                    if (alive) {
+                        nextGrid[y][x] = (neighbors === 2 || neighbors === 3) ? 1 : 0;
+                    } else {
+                        nextGrid[y][x] = (neighbors === 3) ? 1 : 0;
+                    }
+                    
+                    // Update glow and reveal (stigmergic trail like stig.html)
+                    if (nextGrid[y][x]) {
+                        glowGrid[y][x] = Math.min(100, glowGrid[y][x] + 30); // Boost glow
+                        revealGrid[y][x] = Math.min(100, revealGrid[y][x] + 20); // Reveal character
+                        aliveCount++;
+                    } else {
+                        glowGrid[y][x] = Math.max(0, glowGrid[y][x] - 3); // Fade glow slowly
+                        // Keep revealed characters visible (stigmergic memory)
+                        revealGrid[y][x] = Math.max(20, revealGrid[y][x] - 1); // Slow fade
+                    }
+                }
+            }
+            
+            // Swap grids
+            [grid, nextGrid] = [nextGrid, grid];
+            generation++;
+            
+            document.getElementById('aliveCount').textContent = aliveCount;
+            document.getElementById('generation').textContent = generation;
+        }
+        
+        // 3D projection
+        function project3D(x, y, z) {
+            const cos = Math.cos(rotation);
+            const sin = Math.sin(rotation);
+            
+            const rotX = x * cos - z * sin;
+            const rotZ = x * sin + z * cos;
+            
+            const perspective = 800 / (800 + rotZ * 300);
+            const scale3D = 400;
+            
+            return {
+                screenX: centerX + rotX * scale3D * scale * perspective,
+                screenY: centerY + y * scale3D * scale * perspective,
+                depth: rotZ,
+                size: scale * perspective
+            };
+        }
+        
+        // Draw wireframe jar
+        function drawJar() {
+            ctx.strokeStyle = 'rgba(0, 255, 0, 0.2)';
+            ctx.lineWidth = 1;
+            
+            // Vertical ribs
+            for (let i = 0; i < 12; i++) {
+                const angle = (i / 12) * Math.PI * 2;
+                ctx.beginPath();
+                
+                for (let j = 0; j <= 32; j++) {
+                    const t = j / 32;
+                    const y = JAR_TOP + JAR_HEIGHT * t;
+                    const x = Math.cos(angle + rotation) * JAR_RADIUS;
+                    const z = Math.sin(angle + rotation) * JAR_RADIUS;
+                    
+                    const proj = project3D(x, y, z);
+                    
+                    if (j === 0) ctx.moveTo(proj.screenX, proj.screenY);
+                    else ctx.lineTo(proj.screenX, proj.screenY);
+                }
+                ctx.stroke();
+            }
+            
+            // Top and bottom
+            for (let yPos of [JAR_TOP, JAR_BOTTOM]) {
+                ctx.beginPath();
+                for (let i = 0; i <= 32; i++) {
+                    const angle = (i / 32) * Math.PI * 2;
+                    const x = Math.cos(angle + rotation) * JAR_RADIUS;
+                    const z = Math.sin(angle + rotation) * JAR_RADIUS;
+                    
+                    const proj = project3D(x, yPos, z);
+                    
+                    if (i === 0) ctx.moveTo(proj.screenX, proj.screenY);
+                    else ctx.lineTo(proj.screenX, proj.screenY);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+        }
+        
+        // Draw all characters, illuminated by cellular automata patterns
+        function drawCells() {
+            const cells = [];
+            
+            // Collect ALL cells (not just alive ones) with their reveal/glow state
+            for (let y = 0; y < GRID_HEIGHT; y++) {
+                for (let x = 0; x < GRID_WIDTH; x++) {
+                    const angle = (x / GRID_WIDTH) * Math.PI * 2;
+                    const heightPos = JAR_TOP + (y / (GRID_HEIGHT - 1)) * JAR_HEIGHT;
+                    
+                    const cellX = Math.cos(angle) * JAR_RADIUS * 0.95;
+                    const cellZ = Math.sin(angle) * JAR_RADIUS * 0.95;
+                    const cellY = heightPos;
+                    
+                    cells.push({ 
+                        x: cellX, 
+                        y: cellY, 
+                        z: cellZ, 
+                        gridX: x, 
+                        gridY: y,
+                        char: charGrid[y][x],
+                        glow: glowGrid[y][x],
+                        reveal: revealGrid[y][x]
+                    });
+                }
+            }
+            
+            // Sort by depth
+            cells.sort((a, b) => {
+                const projA = project3D(a.x, a.y, a.z);
+                const projB = project3D(b.x, b.y, b.z);
+                return projA.depth - projB.depth;
+            });
+            
+            // Draw all characters with varying illumination
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            cells.forEach(cell => {
+                const proj = project3D(cell.x, cell.y, cell.z);
+                if (proj.depth < -0.3) return;
+                
+                const depthAlpha = Math.max(0.2, Math.min(1.0, proj.depth + 0.7));
+                const fontSize = 13 * proj.size;
+                
+                // Calculate character visibility based on reveal state
+                const revealAlpha = cell.reveal / 100;
+                const glowAlpha = cell.glow / 100;
+                
+                ctx.font = `bold ${fontSize}px Monaco`;
+                
+                // Stigmergic trail glow (like stig.html)
+                if (glowAlpha > 0.1) {
+                    ctx.shadowBlur = 15 * glowAlpha;
+                    ctx.shadowColor = `rgba(0, 255, 0, ${glowAlpha * depthAlpha})`;
+                }
+                
+                // Draw character - dim when unrevealed, bright when revealed
+                const baseAlpha = 0.15 + (revealAlpha * 0.85); // Always at least 15% visible
+                const brightness = 50 + (revealAlpha * 205); // 50-255 green
+                
+                ctx.fillStyle = `rgba(0, ${brightness}, 50, ${baseAlpha * depthAlpha})`;
+                ctx.fillText(cell.char, proj.screenX, proj.screenY);
+                
+                ctx.shadowBlur = 0;
+            });
+        }
+        
+        // Animation loop
+        let updateCounter = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // FPS tracking
+            const now = performance.now();
+            frameCount++;
+            if (frameCount % 10 === 0) {
+                fps = Math.round(1000 / (now - lastFrameTime));
+                document.getElementById('fps').textContent = fps;
+                lastFrameTime = now;
+            }
+            
+            // Clear
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, width, height);
+            
+            // Auto-rotate
+            if (!isDragging) {
+                rotation += 0.003;
+            }
+            
+            // Update automata every 4 frames (~15 updates/sec)
+            updateCounter++;
+            if (updateCounter % 4 === 0) {
+                updateGrid();
+            }
+            
+            // Draw
+            drawJar();
+            drawCells();
+        }
+        
+        // Add patterns
+        function addGlider(startX, startY) {
+            const pattern = [
+                [0, 1, 0],
+                [0, 0, 1],
+                [1, 1, 1]
+            ];
+            placePattern(pattern, startX, startY);
+        }
+        
+        function addPulsar(startX, startY) {
+            const pattern = [
+                [0,0,1,1,1,0,0,0,1,1,1,0,0],
+                [0,0,0,0,0,0,0,0,0,0,0,0,0],
+                [1,0,0,0,0,1,0,1,0,0,0,0,1],
+                [1,0,0,0,0,1,0,1,0,0,0,0,1],
+                [1,0,0,0,0,1,0,1,0,0,0,0,1],
+                [0,0,1,1,1,0,0,0,1,1,1,0,0],
+                [0,0,0,0,0,0,0,0,0,0,0,0,0],
+                [0,0,1,1,1,0,0,0,1,1,1,0,0],
+                [1,0,0,0,0,1,0,1,0,0,0,0,1],
+                [1,0,0,0,0,1,0,1,0,0,0,0,1],
+                [1,0,0,0,0,1,0,1,0,0,0,0,1],
+                [0,0,0,0,0,0,0,0,0,0,0,0,0],
+                [0,0,1,1,1,0,0,0,1,1,1,0,0]
+            ];
+            placePattern(pattern, startX, startY);
+        }
+        
+        function addSpaceship(startX, startY) {
+            const pattern = [
+                [0,1,0,0,1],
+                [1,0,0,0,0],
+                [1,0,0,0,1],
+                [1,1,1,1,0]
+            ];
+            placePattern(pattern, startX, startY);
+        }
+        
+        function placePattern(pattern, startX, startY) {
+            for (let y = 0; y < pattern.length; y++) {
+                for (let x = 0; x < pattern[y].length; x++) {
+                    if (pattern[y][x]) {
+                        const gridX = (startX + x) % GRID_WIDTH;
+                        const gridY = startY + y;
+                        if (gridY >= 0 && gridY < GRID_HEIGHT) {
+                            grid[gridY][gridX] = 1;
+                        }
+                    }
+                }
+            }
+        }
+        
+        function randomSeed() {
+            for (let y = 0; y < GRID_HEIGHT; y++) {
+                for (let x = 0; x < GRID_WIDTH; x++) {
+                    grid[y][x] = Math.random() < 0.15 ? 1 : 0;
+                }
+            }
+            generation = 0;
+        }
+        
+        function clearGrid() {
+            for (let y = 0; y < GRID_HEIGHT; y++) {
+                for (let x = 0; x < GRID_WIDTH; x++) {
+                    grid[y][x] = 0;
+                }
+            }
+            generation = 0;
+        }
+        
+        // Event handlers
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            centerX = width / 2;
+            centerY = height / 2;
+        }
+        
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            lastMouseX = e.clientX;
+        });
+        
+        canvas.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                const dx = e.clientX - lastMouseX;
+                rotation += dx * 0.01;
+                lastMouseX = e.clientX;
+            }
+        });
+        
+        canvas.addEventListener('mouseup', () => isDragging = false);
+        canvas.addEventListener('mouseleave', () => isDragging = false);
+        
+        document.getElementById('runBtn').addEventListener('click', (e) => {
+            running = !running;
+            e.target.textContent = running ? 'RUNNING' : 'PAUSED';
+            e.target.classList.toggle('active');
+        });
+        
+        document.getElementById('clearBtn').addEventListener('click', clearGrid);
+        document.getElementById('randomBtn').addEventListener('click', randomSeed);
+        
+        document.getElementById('gliderBtn').addEventListener('click', () => {
+            addGlider(GRID_WIDTH / 2, GRID_HEIGHT / 2);
+        });
+        
+        document.getElementById('pulseBtn').addEventListener('click', () => {
+            addPulsar(GRID_WIDTH / 2 - 6, GRID_HEIGHT / 2 - 6);
+        });
+        
+        document.getElementById('spaceshipBtn').addEventListener('click', () => {
+            addSpaceship(GRID_WIDTH / 2, GRID_HEIGHT / 2);
+        });
+        
+        // Init
+        window.addEventListener('resize', resize);
+        resize();
+        initGrids();
+        randomSeed(); // Start with random seed
+        animate();
+        
+        console.log('%c🏺 TEXT AUTOMATA', 'font-size: 16px; color: #0f0; font-weight: bold;');
+        console.log('Parents: stig.html (characters) × nd-13 (cylindrical automata)');
+        console.log(`Grid: ${GRID_WIDTH} × ${GRID_HEIGHT} = ${GRID_WIDTH * GRID_HEIGHT} cells`);
+        console.log(`Text: ${fullText.length} characters mapped to cells`);
+        console.log('Living cells reveal their letters - watch text emerge!');
+    </script>
+</body>
+</html>

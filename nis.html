@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Neural Insight Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #000;
+            overflow: hidden;
+            touch-action: none;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+        }
+
+        .viewport {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            overflow: hidden;
+            background: radial-gradient(ellipse at center, #0a0a14 0%, #000000 100%);
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .hud {
+            position: fixed;
+            top: 15px;
+            left: 15px;
+            background: rgba(0,0,0,0.9);
+            padding: 15px 20px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            z-index: 10000;
+            color: white;
+            min-width: 200px;
+        }
+
+        .score {
+            font-size: 32px;
+            font-weight: bold;
+            color: #51cf66;
+            margin-bottom: 5px;
+        }
+
+        .score-label {
+            font-size: 10px;
+            opacity: 0.6;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .combo {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .combo-meter {
+            height: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        .combo-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ffd93d, #ff8c42);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        .combo-text {
+            font-size: 12px;
+            color: #ffd93d;
+            font-weight: bold;
+            margin-bottom: 3px;
+        }
+
+        .neuron {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            cursor: pointer;
+            transition: none;
+            will-change: transform;
+        }
+
+        .soma {
+            position: relative;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, currentColor, transparent);
+            box-shadow: 
+                0 0 20px currentColor,
+                inset 0 0 20px currentColor;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.05); opacity: 1; }
+        }
+
+        .neuron.charged .soma {
+            animation: charge 1s ease-in-out infinite;
+            filter: brightness(1.8);
+        }
+
+        @keyframes charge {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 30px currentColor; }
+            50% { transform: scale(1.15); box-shadow: 0 0 50px currentColor; }
+        }
+
+        .neuron.active .soma {
+            animation: fire 0.3s ease-out;
+            filter: brightness(2.5);
+        }
+
+        @keyframes fire {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.4); }
+            100% { transform: scale(1); }
+        }
+
+        .neuron.cooldown .soma {
+            opacity: 0.3;
+            filter: grayscale(1);
+        }
+
+        .pattern-hint {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.95);
+            padding: 30px;
+            border-radius: 16px;
+            border: 2px solid rgba(81, 207, 102, 0.5);
+            color: white;
+            text-align: center;
+            z-index: 10001;
+            max-width: 400px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+            to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+        }
+
+        .pattern-title {
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #51cf66;
+        }
+
+        .pattern-desc {
+            font-size: 14px;
+            line-height: 1.6;
+            color: #ccc;
+            margin-bottom: 20px;
+        }
+
+        .pattern-sequence {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .pattern-dot {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 14px;
+            box-shadow: 0 0 20px currentColor;
+        }
+
+        .close-hint {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+            padding: 10px 25px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .floating-score {
+            position: absolute;
+            color: #51cf66;
+            font-weight: bold;
+            font-size: 24px;
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+            text-shadow: 0 0 10px currentColor;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-50px); }
+        }
+
+        .game-over {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.98);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid rgba(255, 107, 107, 0.5);
+            color: white;
+            text-align: center;
+            z-index: 10002;
+            display: none;
+        }
+
+        .game-over.visible {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .game-over-title {
+            font-size: 32px;
+            font-weight: bold;
+            color: #ff6b6b;
+            margin-bottom: 20px;
+        }
+
+        .final-score {
+            font-size: 48px;
+            color: #51cf66;
+            margin-bottom: 30px;
+        }
+
+        .restart-btn {
+            background: #51cf66;
+            color: black;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 25px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .restart-btn:hover {
+            transform: scale(1.05);
+        }
+
+        .timer {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            background: rgba(0,0,0,0.9);
+            padding: 15px 20px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            z-index: 10000;
+            color: white;
+            text-align: center;
+            min-width: 120px;
+        }
+
+        .timer-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #ffd93d;
+        }
+
+        .timer-label {
+            font-size: 10px;
+            opacity: 0.6;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .instructions {
+            position: fixed;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.9);
+            padding: 12px 25px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            color: white;
+            font-size: 12px;
+            text-align: center;
+            z-index: 9999;
+            max-width: 90vw;
+        }
+
+        @media (max-width: 768px) {
+            .hud, .timer {
+                padding: 10px 15px;
+            }
+            .score {
+                font-size: 24px;
+            }
+            .timer-value {
+                font-size: 24px;
+            }
+            .instructions {
+                font-size: 10px;
+                padding: 8px 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="viewport" id="viewport">
+        <canvas id="axonCanvas"></canvas>
+        <div id="neurons"></div>
+    </div>
+
+    <div class="hud">
+        <div class="score" id="score">0</div>
+        <div class="score-label">Insights Collected</div>
+        <div class="combo">
+            <div class="combo-text" id="comboText">No Combo</div>
+            <div class="combo-meter">
+                <div class="combo-fill" id="comboFill"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="timer">
+        <div class="timer-value" id="timerValue">60</div>
+        <div class="timer-label">Time Left</div>
+    </div>
+
+    <div class="instructions">
+        🎯 Fire neurons in sequence to discover patterns! Chain 3+ for combos 🔥
+    </div>
+
+    <div class="game-over" id="gameOver">
+        <div class="game-over-title">Neural Network Complete!</div>
+        <div class="final-score" id="finalScore">0</div>
+        <button class="restart-btn" onclick="restartGame()">Fire Again</button>
+    </div>
+
+    <script>
+        const state = {
+            score: 0,
+            combo: 0,
+            sequence: [],
+            neurons: [],
+            particles: [],
+            patterns: [],
+            gameTime: 60,
+            gameRunning: true,
+            chargedNeurons: new Set()
+        };
+
+        const colors = {
+            essay: '#ff6b6b',
+            poem: '#51cf66',
+            prompt: '#ffd93d',
+            image: '#ff8c42'
+        };
+
+        const corpus = {
+            essay: [
+                { id: 'E1', text: 'Ekphrastic poetry describes visual art' },
+                { id: 'E2', text: 'Stevens jar: pure ekphrasis' },
+                { id: 'E3', text: 'Poem as genre critique' },
+                { id: 'E4', text: 'Jar shape: charged form' },
+                { id: 'E5', text: 'Feminine in jar imagery' }
+            ],
+            poem: [
+                { id: 'P1', text: 'I placed a jar' },
+                { id: 'P2', text: 'Slovenly wilderness' },
+                { id: 'P3', text: 'No longer wild' },
+                { id: 'P4', text: 'Tall in air' },
+                { id: 'P5', text: 'Nothing else' }
+            ],
+            prompt: [
+                { id: 'R1', text: 'Syntactic ambiguity' },
+                { id: 'R2', text: 'Human agency vanishes' },
+                { id: 'R3', text: 'Moral judgment on nature' },
+                { id: 'R4', text: 'Loss through order' }
+            ],
+            image: [
+                { id: 'I1', text: 'Stark minimal stoneware' },
+                { id: 'I2', text: 'Geometry versus chaos' },
+                { id: 'I3', text: 'Menacing monument' },
+                { id: 'I4', text: 'Surrealist dual form' }
+            ]
+        };
+
+        const patterns = [
+            { name: 'Cross-Modal Insight', sequence: ['essay', 'poem', 'image'], points: 50, desc: 'Connect critical analysis with creative expression' },
+            { name: 'Ekphrastic Chain', sequence: ['poem', 'essay', 'prompt'], points: 40, desc: 'Link poetic form to critical interpretation' },
+            { name: 'Visual Synthesis', sequence: ['image', 'prompt', 'essay'], points: 45, desc: 'Bridge visual and conceptual understanding' },
+            { name: 'Pure Poetry', sequence: ['poem', 'poem', 'poem'], points: 30, desc: 'Immerse in poetic language' },
+            { name: 'Critical Analysis', sequence: ['essay', 'prompt', 'essay'], points: 35, desc: 'Develop analytical perspective' }
+        ];
+
+        let canvas, ctx;
+
+        function init() {
+            canvas = document.getElementById('axonCanvas');
+            ctx = canvas.getContext('2d', { alpha: true });
+            
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            createNetwork();
+            animate();
+            startGameTimer();
+            chargeRandomNeurons();
+        }
+
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio, 2);
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+            ctx.scale(dpr, dpr);
+        }
+
+        function createNetwork() {
+            const container = document.getElementById('neurons');
+            container.innerHTML = '';
+            state.neurons = [];
+            
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
+            const radius = Math.min(centerX, centerY) * 0.6;
+            
+            let neuronIdx = 0;
+            Object.entries(corpus).forEach(([type, items], typeIdx) => {
+                items.forEach((item, idx) => {
+                    const angle = (typeIdx * Math.PI / 2) + (idx * Math.PI / 10) - Math.PI / 4;
+                    const r = radius * (0.7 + idx * 0.15);
+                    const x = centerX + Math.cos(angle) * r;
+                    const y = centerY + Math.sin(angle) * r;
+                    const size = 70 + Math.random() * 20;
+                    
+                    const neuron = createNeuron(item.id, type, item.text, x, y, size);
+                    container.appendChild(neuron);
+                    
+                    state.neurons.push({
+                        id: item.id,
+                        type: type,
+                        x, y, size,
+                        element: neuron,
+                        cooldown: 0
+                    });
+                    neuronIdx++;
+                });
+            });
+        }
+
+        function createNeuron(id, type, text, x, y, size) {
+            const neuron = document.createElement('div');
+            neuron.className = 'neuron';
+            neuron.dataset.id = id;
+            neuron.dataset.type = type;
+            neuron.style.left = x + 'px';
+            neuron.style.top = y + 'px';
+            neuron.style.color = colors[type];
+            
+            neuron.innerHTML = `
+                <div class="soma" style="width: ${size}px; height: ${size}px;"></div>
+            `;
+            
+            neuron.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (state.gameRunning) {
+                    fireNeuron(id, type, x, y);
+                }
+            });
+            
+            return neuron;
+        }
+
+        function chargeRandomNeurons() {
+            if (!state.gameRunning) return;
+            
+            state.chargedNeurons.clear();
+            const numCharged = 3 + Math.floor(Math.random() * 3);
+            const shuffled = [...state.neurons].sort(() => Math.random() - 0.5);
+            
+            for (let i = 0; i < Math.min(numCharged, shuffled.length); i++) {
+                state.chargedNeurons.add(shuffled[i].id);
+                shuffled[i].element.classList.add('charged');
+            }
+            
+            setTimeout(() => {
+                state.neurons.forEach(n => n.element.classList.remove('charged'));
+            }, 2000);
+        }
+
+        function fireNeuron(id, type, x, y) {
+            const neuron = state.neurons.find(n => n.id === id);
+            if (!neuron || neuron.cooldown > 0) return;
+            
+            neuron.element.classList.add('active');
+            setTimeout(() => neuron.element.classList.remove('active'), 300);
+            
+            neuron.cooldown = 30;
+            neuron.element.classList.add('cooldown');
+            
+            state.sequence.push(type);
+            if (state.sequence.length > 3) state.sequence.shift();
+            
+            let points = 10;
+            if (state.chargedNeurons.has(id)) {
+                points = 25;
+                showFloatingScore(x, y, '+25!');
+            } else {
+                showFloatingScore(x, y, '+10');
+            }
+            
+            createParticleBurst(x, y, colors[type]);
+            
+            checkPatterns();
+            updateScore(points);
+        }
+
+        function checkPatterns() {
+            if (state.sequence.length < 3) return;
+            
+            const seqStr = state.sequence.join(',');
+            
+            for (const pattern of patterns) {
+                const patStr = pattern.sequence.join(',');
+                if (seqStr === patStr) {
+                    state.combo++;
+                    const bonusPoints = pattern.points * state.combo;
+                    updateScore(bonusPoints);
+                    showPatternFound(pattern, bonusPoints);
+                    state.sequence = [];
+                    chargeRandomNeurons();
+                    return;
+                }
+            }
+            
+            if (state.sequence.length === 3) {
+                state.combo = 0;
+            }
+            
+            updateCombo();
+        }
+
+        function showPatternFound(pattern, points) {
+            const hint = document.createElement('div');
+            hint.className = 'pattern-hint';
+            hint.innerHTML = `
+                <div class="pattern-title">🎯 ${pattern.name}!</div>
+                <div class="pattern-desc">${pattern.desc}</div>
+                <div class="pattern-sequence">
+                    ${pattern.sequence.map(t => `<div class="pattern-dot" style="background: ${colors[t]}; color: white;">${t[0].toUpperCase()}</div>`).join('')}
+                </div>
+                <div style="font-size: 28px; color: #51cf66; font-weight: bold; margin-bottom: 15px;">+${points} points!</div>
+                <button class="close-hint" onclick="this.parentElement.remove()">Continue</button>
+            `;
+            document.body.appendChild(hint);
+            setTimeout(() => hint.remove(), 3000);
+        }
+
+        function showFloatingScore(x, y, text) {
+            const score = document.createElement('div');
+            score.className = 'floating-score';
+            score.textContent = text;
+            score.style.left = x + 'px';
+            score.style.top = y + 'px';
+            document.getElementById('viewport').appendChild(score);
+            setTimeout(() => score.remove(), 1000);
+        }
+
+        function updateScore(points) {
+            state.score += points;
+            document.getElementById('score').textContent = state.score;
+        }
+
+        function updateCombo() {
+            const comboText = state.combo > 0 ? `${state.combo}x Combo!` : 'No Combo';
+            document.getElementById('comboText').textContent = comboText;
+            const fill = (state.sequence.length / 3) * 100;
+            document.getElementById('comboFill').style.width = fill + '%';
+        }
+
+        function createParticleBurst(x, y, color) {
+            for (let i = 0; i < 12; i++) {
+                const angle = (Math.PI * 2 * i) / 12;
+                const speed = 3 + Math.random() * 2;
+                state.particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 60,
+                    maxLife: 60,
+                    color
+                });
+            }
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Update cooldowns
+            state.neurons.forEach(n => {
+                if (n.cooldown > 0) {
+                    n.cooldown--;
+                    if (n.cooldown === 0) {
+                        n.element.classList.remove('cooldown');
+                    }
+                }
+            });
+            
+            // Draw and update particles
+            state.particles = state.particles.filter(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.1;
+                p.life--;
+                
+                const alpha = p.life / p.maxLife;
+                const size = 3 + (1 - alpha) * 4;
+                
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = alpha;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
+                ctx.fill();
+                
+                const gradient = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, size * 3);
+                gradient.addColorStop(0, p.color);
+                gradient.addColorStop(1, 'transparent');
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, size * 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+                
+                return p.life > 0;
+            });
+            
+            requestAnimationFrame(animate);
+        }
+
+        function startGameTimer() {
+            const timer = setInterval(() => {
+                if (!state.gameRunning) {
+                    clearInterval(timer);
+                    return;
+                }
+                
+                state.gameTime--;
+                document.getElementById('timerValue').textContent = state.gameTime;
+                
+                if (state.gameTime <= 0) {
+                    endGame();
+                    clearInterval(timer);
+                }
+            }, 1000);
+        }
+
+        function endGame() {
+            state.gameRunning = false;
+            document.getElementById('finalScore').textContent = state.score + ' Insights';
+            document.getElementById('gameOver').classList.add('visible');
+        }
+
+        function restartGame() {
+            location.reload();
+        }
+
+        init();
+        console.log('%c🧠 NEURAL INSIGHT GAME', 'font-size: 18px; color: #51cf66;');
+        console.log('Fire neurons in patterns to collect insights!');
+    </script>
+</body>
+</html>
